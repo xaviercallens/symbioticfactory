@@ -64,24 +64,166 @@ def syngas_composition(T_celsius):
 # =============================================================================
 # 2. O:C Ratio Model
 # =============================================================================
-def oc_ratio(T_celsius, hold_time_hours=1.0):
+#: Feedstock this unit is actually fed: hydrochar from the HTL of microalgae.
+#: NOT wood, and not raw algae either. The distinction was absent from this
+#: model, which returned the same curve whatever went in.
+FEEDSTOCKS = ('LIGNOCELLULOSIC', 'ALGAL_RAW', 'ALGAL_HTL_HYDROCHAR')
+
+#: Measured O:C and H:C atomic ratios for an ALGAL char, by pyrolysis
+#: temperature. Ulva lactuca (Chlorophyta), slow pyrolysis at 30 C/min under
+#: N2, dry-ash-free basis, oxygen by difference:
+#:   Amrullah et al., Sustainability 14(6):3233 (2022),
+#:   doi:10.3390/su14063233, Section 3.3.
+#: Recomputed here from that paper's own wt% table and agreeing with its text
+#: to within 0.01 in both ratios.
+#: Ulva is a MACROalga, not Arthrospira, and it carries 7-10 wt% sulphur from
+#: sulphated polysaccharides that a cyanobacterium does not have. It is the
+#: nearest measured algal char we could source at this temperature, and it is
+#: used as an ANCHOR, never as this feedstock's value.
+ALGAL_CHAR_MEASURED = {
+    'feedstock': {'oc': 0.825, 'hc': 1.889},
+    400.0: {'oc': 0.673, 'hc': 1.143},
+    500.0: {'oc': 0.632, 'hc': 1.012},
+    600.0: {'oc': 0.578, 'hc': 0.593},
+}
+
+#: What the curve below returns at 500 C. Kept so a test can pin the gap.
+LIGNOCELLULOSIC_CURVE_AT_500C = 0.247
+
+#: IPCC 2019 Refinement permanence tiers key on H:Corg, NOT on O:C:
+#: 0.8 of the carbon counted as permanent below H:Corg 0.4, 0.5 between 0.4
+#: and 0.7. This twin computes neither H:C nor ORGANIC carbon, so the gate it
+#: reports is not the quantity the tiers are defined on.
+IPCC_HC_TIERS = {(0.0, 0.4): 0.8, (0.4, 0.7): 0.5}
+
+#: Why no number is returned for this unit's own feedstock.
+UNCHARACTERISED_FEEDSTOCK_REASON = (
+    "This unit is fed HYDROCHAR from the hydrothermal liquefaction of "
+    "microalgae. Subcritical water has already removed part of its oxygen "
+    "before it reaches the kiln, so its O:C entering pyrolysis is below raw "
+    "algae's and its char's O:C is not predicted by either the "
+    "lignocellulosic curve or the raw-algal measurements. Nobody has measured "
+    "it. The direction of the error is therefore NOT known -- only that the "
+    "0.247 this model reported has no basis for this feedstock, and that the "
+    "one measured algal char at this temperature is 2.6 times higher."
+)
+
+
+def oc_ratio(T_celsius, hold_time_hours=1.0, feedstock='LIGNOCELLULOSIC'):
+    """O:C atomic ratio of biochar as a function of pyrolysis conditions.
+
+    Stability bands (Spokas, 2010), which this function does NOT itself
+    establish -- they classify a measured ratio, they do not predict one:
+      - O:C < 0.2  -> > 1000 years stability (the design's GOAL)
+      - O:C 0.2-0.6 -> 100-1000 years
+      - O:C > 0.6  -> < 100 years
+
+    THE CURVE IS FITTED TO NOTHING. ``0.55 * exp(-0.004 * (T - 300))`` has no
+    source in this repository and none that we could find. Its shape and its
+    0.55 intercept sit in the band reported for LIGNOCELLULOSIC biochar, and
+    it took no feedstock argument at all, so it returned the same answer for
+    wood, for algae and for the HTL hydrochar this kiln is actually fed.
+
+    What that costs is not academic. The curve falls steeply with temperature
+    and reaches the 0.2 gate at 553 C, which reads as "run the kiln hotter and
+    the sequestration gate passes". The one measured algal char we could
+    source falls far more slowly -- 0.673 at 400 C to 0.578 at 600 C -- and
+    extrapolating THAT trend reaches 0.2 at about 1396 C, which is not a
+    pyrolysis kiln. The two curves disagree about whether the gate is
+    reachable by temperature at all.
+
+    Args:
+        T_celsius: pyrolysis temperature.
+        hold_time_hours: time at temperature.
+        feedstock: one of FEEDSTOCKS. 'LIGNOCELLULOSIC' returns the legacy
+            curve, which is what it describes. 'ALGAL_RAW' interpolates the
+            measured anchors. 'ALGAL_HTL_HYDROCHAR' -- this unit's actual
+            feed -- raises, because it has never been measured.
+
+    Raises:
+        ValueError: for an unknown feedstock, or for this twin's own feed.
     """
-    Predicts the O:C atomic ratio of biochar as a function of pyrolysis conditions.
-    
-    Literature benchmarks (Spokas, 2010):
-      - O:C < 0.2  → > 1000 years stability (GOAL)
-      - O:C 0.2-0.6 → 100-1000 years
-      - O:C > 0.6  → < 100 years
-    
-    Higher temperatures and longer hold times drive off more oxygen.
-    """
-    # Base O:C decreases exponentially with temperature
+    if feedstock not in FEEDSTOCKS:
+        raise ValueError(
+            f"unknown feedstock {feedstock!r}; expected one of {FEEDSTOCKS}")
+
+    if feedstock == 'ALGAL_HTL_HYDROCHAR':
+        raise ValueError(UNCHARACTERISED_FEEDSTOCK_REASON)
+
+    if feedstock == 'ALGAL_RAW':
+        return algal_oc_ratio(T_celsius)
+
+    # Base O:C decreases exponentially with temperature.
     oc_base = 0.55 * np.exp(-0.004 * (T_celsius - 300))
-    
-    # Hold time further reduces O:C (logarithmic effect)
+
+    # Hold time further reduces O:C (logarithmic effect).
     time_factor = 1.0 - 0.05 * np.log(max(hold_time_hours, 0.1))
-    
+
     return max(0.02, oc_base * time_factor)
+
+
+def algal_oc_ratio(T_celsius):
+    """O:C interpolated between the MEASURED algal anchors.
+
+    Linear in temperature between 400 and 600 C, and refusing to extrapolate
+    beyond them: the trend over that span is nearly flat, so extrapolating it
+    is how you would manufacture a number for 800 C that nobody measured.
+
+    Raises:
+        ValueError: outside 400-600 C.
+    """
+    points = sorted(k for k in ALGAL_CHAR_MEASURED if isinstance(k, float))
+    if not points[0] <= T_celsius <= points[-1]:
+        raise ValueError(
+            f"measured algal char covers {points[0]:.0f}-{points[-1]:.0f} C; "
+            f"{T_celsius:.0f} C is outside it and this function will not "
+            f"extrapolate a nearly-flat trend")
+    for low, high in zip(points, points[1:]):
+        if low <= T_celsius <= high:
+            frac = (T_celsius - low) / (high - low)
+            return (ALGAL_CHAR_MEASURED[low]['oc'] * (1.0 - frac)
+                    + ALGAL_CHAR_MEASURED[high]['oc'] * frac)
+    raise AssertionError("unreachable")
+
+
+def algal_hc_ratio(T_celsius):
+    """H:C interpolated between the measured anchors, for the IPCC tiers.
+
+    The permanence tiers are defined on H:Corg, which is why this exists. Note
+    what it says: 1.012 at 500 C, against the 0.4 that the 0.8 tier needs and
+    the 0.7 that the 0.5 tier needs. On the measured algal numbers this char
+    qualifies for NEITHER tier, which is a harsher verdict than the O:C gate's.
+    """
+    points = sorted(k for k in ALGAL_CHAR_MEASURED if isinstance(k, float))
+    if not points[0] <= T_celsius <= points[-1]:
+        raise ValueError(
+            f"measured algal char covers {points[0]:.0f}-{points[-1]:.0f} C")
+    for low, high in zip(points, points[1:]):
+        if low <= T_celsius <= high:
+            frac = (T_celsius - low) / (high - low)
+            return (ALGAL_CHAR_MEASURED[low]['hc'] * (1.0 - frac)
+                    + ALGAL_CHAR_MEASURED[high]['hc'] * frac)
+    raise AssertionError("unreachable")
+
+
+def ipcc_permanence_fraction(hc_ratio):
+    """Fraction of char carbon counted as permanent, IPCC 2019 Refinement.
+
+    Returns None above H:Corg 0.7: the Refinement gives no tier there, and
+    inventing one would be the whole problem this module exists to fix.
+    """
+    for (low, high), fraction in IPCC_HC_TIERS.items():
+        if low <= hc_ratio < high:
+            return fraction
+    return None
+
+
+def is_measured_for_this_feedstock():
+    """False. The kiln's own feed has never been characterised.
+
+    Mirrors is_calibrated() in the WATER modules.
+    """
+    return False
 
 
 # =============================================================================
@@ -110,6 +252,20 @@ def energy_balance(T_celsius, feedstock_mass_kg=10.0):
     pyrolysis_demand = feedstock_mass_kg * (1.5 + 0.003 * (T_celsius - 300))
     
     return syngas_energy, pyrolysis_demand, syngas_energy > pyrolysis_demand
+
+
+def _wrap(text, width=66):
+    """Fold a paragraph for the console report."""
+    words, line, out = text.split(), "", []
+    for word in words:
+        if len(line) + len(word) + 1 > width:
+            out.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    if line:
+        out.append(line)
+    return out
 
 
 # =============================================================================
@@ -141,9 +297,32 @@ def run_pyrolysis_simulation():
     print("  SYMBIOTIC FACTORY DIGITAL TWIN — Pyrolysis Kinetics (TERRE)")
     print("=" * 70)
     print(f"  Hold Time:                {hold_time:.1f} hours")
-    print(f"  Min Temp for O:C < 0.2:   {min_temp_for_pac:.0f} °C")
+    print(f"  Feedstock of the curve:   LIGNOCELLULOSIC (fitted to nothing)")
+    print(f"  Min Temp for O:C < 0.2:   {min_temp_for_pac:.0f} °C  "
+          f"<- on that curve only")
     print(f"  O:C at 500°C:             {oc_ratio(500, hold_time):.3f}")
     print(f"  O:C at 600°C:             {oc_ratio(600, hold_time):.3f}")
+    print("-" * 70)
+    print("  MEASURED algal char, for comparison (Ulva lactuca, 30 C/min, N2,")
+    print("  dry-ash-free; Amrullah et al., Sustainability 14(6):3233, 2022):")
+    for temp in (400.0, 500.0, 600.0):
+        measured = ALGAL_CHAR_MEASURED[temp]
+        tier = ipcc_permanence_fraction(measured['hc'])
+        print(f"    {temp:.0f} °C   O:C {measured['oc']:.3f}   "
+              f"H:C {measured['hc']:.3f}   IPCC permanence tier: "
+              f"{'none' if tier is None else f'{tier:.1f}'}")
+    ratio = ALGAL_CHAR_MEASURED[500.0]['oc'] / oc_ratio(500, hold_time)
+    print(f"  At 500 °C the measured algal char is {ratio:.1f}x the curve.")
+    print("  The measured trend is nearly flat (0.673 -> 0.578 over 400-600),")
+    slope = ((ALGAL_CHAR_MEASURED[600.0]['oc']
+              - ALGAL_CHAR_MEASURED[400.0]['oc']) / 200.0)
+    reach = 600.0 + (0.2 - ALGAL_CHAR_MEASURED[600.0]['oc']) / slope
+    print(f"  so extrapolating IT reaches the 0.2 gate at ~{reach:.0f} °C, "
+          f"not 553.")
+    print("-" * 70)
+    print("  THIS KILN'S OWN FEEDSTOCK: NOT MEASURED")
+    for line in _wrap(UNCHARACTERISED_FEEDSTOCK_REASON):
+        print(f"  {line}")
     ss_500 = energy_balance(500)
     print(f"  Self-sustaining at 500°C:  {'✅ YES' if ss_500[2] else '❌ NO'}")
     print(f"    Syngas Energy:           {ss_500[0]:.1f} MJ")

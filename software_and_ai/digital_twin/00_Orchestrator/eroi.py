@@ -19,42 +19,56 @@ this module now says why rather than leaving a reader to guess.
 
 WHY TWO NUMBERS SURVIVE ONE DEFINITION
 --------------------------------------
-Sharing a definition does not make two models agree, because they are not
-evaluated at the same place:
+Sharing a definition does not make two models agree. As measured today:
 
-    idaes_master_flowsheet.py   EROI 3.75   the DESIGN POINT as specified
-                                            (HTL 300 C, pyrolysis 500 C,
-                                            LED 25 Hz)
-    factory_mdo_model.py        EROI 6.48   the OPTIMIZER'S OPTIMUM, found by
-                                            moving those same setpoints
-                                            (HTL 250 C, pyrolysis 597 C,
-                                            LED 5 Hz)
+    idaes_master_flowsheet.py   EROI 0.0328   lighting load DERIVED from the
+                                              photon budget
+    factory_mdo_model.py        EROI 3.41     lighting load still ASSERTED at
+                                              50 W, plus a 150 W pump
 
-So 6.48 is not a competing measurement of the design. It is what the design
-could reach if every setpoint were changed to the optimizer's choice -- and
-that choice is a BOUNDARY solution, with two of the three design variables
-pinned against their lower bounds, which the MDO itself warns about in its own
-output. A boundary optimum usually means the model is being gamed rather than
-solved.
+A factor of 104 apart, and the first reason is NOT the interesting one people
+reach for. It is that THE MDO WAS NEVER CORRECTED.
 
-What gamed it is visible in the MDO's own mass flows: 1.049 kg/hr of ethanol
-against 0.682 kg/hr of bio-crude. Exhaust CO2 converted straight to ethanol
-carries more energy per kg than CO2 fixed into algae and liquefied, so the
-optimizer suppresses algal growth as far as its bounds allow. That ethanol
-stream comes from a hard-coded "30% of exhaust CO2" conversion with no source;
-size the step by catalyst mass instead and the MDO returns 3.41 and fails the
-gate. The two numbers converge once the stream that separated them is sized.
+    factory_mdo_model.py:313    self.add_input('pump_power', val=150.0)
+    factory_mdo_model.py:315    self.add_input('led_power', val=50.0)
+
+That is the same 200 W the flowsheet carried until the photon budget showed it
+needs ~713 kW to grow the biomass the model claims. The correction landed in
+WATERCycloreactor only. So the MDO's 3.41 rests on a figure this project has
+already established cannot deliver the photons, and until its parasitic load
+is derived too, the two numbers are NOT measuring comparable factories.
+``MDO_PARASITIC_IS_STILL_ASSERTED`` records that, and compare_models() refuses
+to present the gap as a meaningful comparison while it is True.
+
+There is a SECOND reason, which is the one that would remain afterwards: the
+two models are evaluated in different places. The flowsheet evaluates the
+setpoints as written; the MDO moves them to find an optimum, and that optimum
+sits on two of its three bounds (htl_temp at its lower, pyrolysis_temp at its
+upper), which the MDO itself flags in its own output as not readable as a
+design. Even a corrected MDO would answer a different question.
+
+WHAT CHANGED WHEN THE CO STREAM WAS SIZED
+-----------------------------------------
+Before the photocatalytic step was sized by catalyst mass, the MDO reported
+6.48 and reached it by suppressing algal growth: 1.049 kg/hr of ethanol
+against 0.682 kg/hr of bio-crude, because exhaust CO2 converted straight to
+ethanol carried more energy per kg than CO2 fixed into algae and liquefied.
+With the stream sized it reports 3.41, bio-crude rises to 2.062 kg/hr, and
+that particular pathology is gone -- but the asserted parasitic load above is
+not, and it is now the dominant discrepancy.
 
 WHICH ONE THE GATE USES, AND WHY
 --------------------------------
-check_gates.py gates on the FLOWSHEET'S figure. Three reasons, in order:
+check_gates.py gates on the FLOWSHEET'S figure. Four reasons, in order:
 
-  1. The gate asks whether the design AS SPECIFIED clears the bar. An optimum
+  1. It is the one whose parasitic load is derived rather than asserted. This
+     is now the first reason and not the third.
+  2. The gate asks whether the design AS SPECIFIED clears the bar. An optimum
      reachable only by moving every setpoint is a different question, and
      answering the easier one would be the point of a gate defeated.
-  2. The MDO's optimum is a boundary solution the model distrusts itself. You
+  3. The MDO's optimum is a boundary solution the model distrusts itself. You
      should not gate on a number its own author flagged as unreadable.
-  3. The Design Gates CI job installs numpy, scipy, matplotlib and pandas --
+  4. The Design Gates CI job installs numpy, scipy, matplotlib and pandas --
      NOT openmdao. check_gates.py therefore cannot import the MDO there at
      all, and a gate that silently measured something different depending on
      what happened to be installed would be worse than one that names its
@@ -102,23 +116,38 @@ EROI_GATE = 3.5
 #: by moving the setpoints. See "WHICH ONE THE GATE USES, AND WHY" above.
 GATED_EROI_SOURCE = 'FLOWSHEET_DESIGN_POINT'
 
-#: The two figures as last measured on this branch, kept so a test can pin the
-#: gap and so a reader is not left to run both models to discover it exists.
-#: Reproduce with:
+#: The two figures as last measured, kept so a test can pin the gap and so a
+#: reader is not left to run both models to discover it exists. Reproduce:
 #:     python 00_Orchestrator/idaes_master_flowsheet.py
 #:     python 00_Orchestrator/factory_mdo_model.py   (needs openmdao)
-MEASURED_FLOWSHEET_EROI = 3.75
-MEASURED_MDO_EROI = 6.48
+MEASURED_FLOWSHEET_EROI = 0.0328
+MEASURED_MDO_EROI = 3.41
 
-#: Setpoints at which each figure is obtained. The reason they differ.
+#: TRUE while factory_mdo_model.py still declares its parasitic load instead
+#: of deriving it from the photon budget: 150 W of pumping and 50 W of LEDs,
+#: the same 200 W the flowsheet carried until it was corrected. While this is
+#: True the two EROIs are not measuring comparable factories, and the gap
+#: between them is mostly this. Fixing it is its own change, with its own
+#: tests, exactly as the flowsheet's correction was; it is not smuggled into a
+#: commit about labelling which figure the gate uses.
+MDO_PARASITIC_IS_STILL_ASSERTED = True
+
+#: What the MDO declares, in watts, and what the photon budget implies for the
+#: flowsheet's biomass. Four orders of magnitude apart.
+MDO_ASSERTED_PARASITIC_W = 200.0
+FLOWSHEET_DERIVED_PARASITIC_W = 713531.5
+
+#: Setpoints at which each figure is obtained. The second reason they differ.
 FLOWSHEET_SETPOINTS = {'htl_temp_C': 300.0, 'pyrolysis_temp_C': 500.0,
                        'led_frequency_Hz': 25.0}
-MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 250.0, 'pyrolysis_temp_C': 597.4,
-                         'led_frequency_Hz': 5.0}
+MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 250.0, 'pyrolysis_temp_C': 600.0,
+                         'led_frequency_Hz': 74.2}
 
 #: Design variables the MDO leaves pinned against a bound at its optimum.
-#: Two of three, which is why that optimum is not a design.
-MDO_BOUNDARY_VARIABLES = ('led_frequency', 'htl_temp')
+#: Two of three, which is why that optimum is not a design. Which two moved
+#: when the CO stream was sized: led_frequency came off its bound and
+#: pyrolysis_temp went onto one.
+MDO_BOUNDARY_VARIABLES = ('htl_temp', 'pyrolysis_temp')
 
 
 @dataclass
@@ -255,6 +284,13 @@ def compare_models(flowsheet_eroi, mdo_eroi=None):
         'agree_on_gate': None,
         'flowsheet_passes': flowsheet_eroi > EROI_GATE,
         'mdo_passes': None,
+        'models_are_comparable': not MDO_PARASITIC_IS_STILL_ASSERTED,
+        'incomparable_because': (
+            "factory_mdo_model.py still declares a 200 W parasitic load "
+            "(150 W pump + 50 W LEDs) where the flowsheet derives "
+            f"{FLOWSHEET_DERIVED_PARASITIC_W/1000.0:,.0f} kW from the photon "
+            "budget. Most of the gap is that, not physics."
+            if MDO_PARASITIC_IS_STILL_ASSERTED else None),
     }
     if mdo_eroi is not None:
         comparison['gap_factor'] = float(mdo_eroi) / float(flowsheet_eroi)
@@ -277,9 +313,14 @@ def format_comparison(comparison, indent="  "):
             f"{indent}  MDO, optimizer's own optimum        : "
             f"{comparison['mdo_eroi']:>6.2f}  {mdo_mark}")
         lines.append(
-            f"{indent}  gap: {comparison['gap_factor']:.2f}x — and the two "
+            f"{indent}  gap: {comparison['gap_factor']:.0f}x — and the two "
             f"{'AGREE' if comparison['agree_on_gate'] else 'DISAGREE'} "
             f"about the gate")
+        if not comparison['models_are_comparable']:
+            lines.append(f"{indent}  ⚠ NOT COMPARABLE, and the gap is not a "
+                         f"finding about physics:")
+            for fragment in _wrap(comparison['incomparable_because']):
+                lines.append(f"{indent}    {fragment}")
     else:
         lines.append(
             f"{indent}  MDO, optimizer's own optimum        : "
@@ -300,6 +341,20 @@ def format_comparison(comparison, indent="  "):
     return "\n".join(lines)
 
 
+def _wrap(text, width=62):
+    """Fold a paragraph for the console report."""
+    words, line, out = text.split(), "", []
+    for word in words:
+        if len(line) + len(word) + 1 > width:
+            out.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    if line:
+        out.append(line)
+    return out
+
+
 def run_simulation():
     """Phase entry point: report both figures and which one gates."""
     print("=" * 70)
@@ -312,6 +367,10 @@ def run_simulation():
     print(f"  Flowsheet setpoints: {FLOWSHEET_SETPOINTS}")
     print(f"  MDO optimum:         {MDO_OPTIMAL_SETPOINTS}")
     print(f"  Pinned at a bound:   {', '.join(MDO_BOUNDARY_VARIABLES)}")
+    print(f"  MDO parasitic load:  {MDO_ASSERTED_PARASITIC_W:,.0f} W "
+          f"(DECLARED, never corrected)")
+    print(f"  Flowsheet's:         {FLOWSHEET_DERIVED_PARASITIC_W:,.0f} W "
+          f"(derived from the photon budget)")
     print("=" * 70)
     return comparison
 

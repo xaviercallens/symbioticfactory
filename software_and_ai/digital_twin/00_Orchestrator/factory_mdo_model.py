@@ -39,6 +39,13 @@ def _load_twin(relative_to_twin, name):
 
 
 _eroi = _load_sibling('eroi.py', 'sf_eroi')
+_photo = _load_sibling('photocatalysis.py', 'sf_photocatalysis')
+
+#: Photocatalyst inventory for the Ag/WO3 step, kg, and its measured
+#: activity in umol CO per gram per hour. None means NOT SPECIFIED,
+#: which is the current state of this project. See photocatalysis.py.
+PHOTOCATALYST_MASS_KG = None
+PHOTOCATALYST_ACTIVITY_UMOL_G_H = None
 
 #: Higher heating value of ethanol.
 ETHANOL_HHV_J_KG = 29.7e6
@@ -253,12 +260,19 @@ class FIREModule(om.ExplicitComponent):
         # Solid residue (hydrochar) → TERRE
         outputs['solid_waste_rate'] = dry_biomass * (1.0 - crude_yield_frac) * 0.6
 
-        # Z-Scheme: CO2 → CO → Ethanol via Clostridium
-        # Approximate: 6 CO + 3 H2O → C2H5OH + 4 CO2 (Wood-Ljungdahl)
-        # ~30% of exhaust CO2 is converted to CO by the photocatalyst
-        co_produced = inputs['co2_exhaust'] * 0.30
-        # Stoichiometric: ~0.27 kg ethanol per kg CO consumed
-        outputs['ethanol_rate'] = co_produced * 0.27
+        # Z-Scheme: CO2 → CO → Ethanol via Clostridium.
+        # The Wood-Ljungdahl ceiling (6 CO + 3 H2O → C2H5OH + 4 CO2, i.e.
+        # 0.274 kg ethanol per kg CO) is right and is kept. What was wrong was
+        # the CO SUPPLY: "~30% of exhaust CO2" had no source and the wrong
+        # dimensions, and this stream was about half the MDO's exported
+        # energy. CO production scales with catalyst mass and a measured
+        # activity; no inventory is specified at factory scale, so this is
+        # zero. photocatalysis.py gives the mass the old assumption implied.
+        outputs['ethanol_rate'] = _photo.ethanol_rate_kg_s(
+            PHOTOCATALYST_MASS_KG,
+            PHOTOCATALYST_ACTIVITY_UMOL_G_H
+            or _photo.ACTIVITY_UMOL_G_H[_photo.MOST_FAVOURABLE_KEY],
+        ) if _photo.is_specified(PHOTOCATALYST_MASS_KG) else 0.0
 
         # Energy required: heating water from 25°C to 300°C at 150 bar
         water_mass_rate = inputs['biomass_rate'] * 0.85

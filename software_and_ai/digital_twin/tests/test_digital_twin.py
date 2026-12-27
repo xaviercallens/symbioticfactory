@@ -9,18 +9,23 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
   * a failing simulation phase makes the orchestrator fail, loudly;
   * an unknown --module value is an error, not an empty success;
   * check_gates.py measures the design point and fails while the gates are
-    not met.
+    not met (five of them since the shear gate landed).
 
 Several assertions below deliberately pin the measured design point (EROI
-3.75, O:C 0.247, 39% recovery). Two of those three are BAD. When the physics
+0.0328, O:C 0.247, 39% recovery). ALL of them are BAD. When the physics
 changes these tests are expected to fail -- update them together with the
 model, and never by loosening the gate.
 
-The EROI figure was 2.04 when this file was written, under an EROI definition
-that counted absorbed sunlight as an energy output and applied no heat
-recovery. The physics fixes replaced it with a single defensible definition
-(00_Orchestrator/eroi.py), which gives 3.75 and passes. That gate now passes;
-the other two still fail.
+The EROI figure has moved twice. It was 2.04 when this file was written,
+under a definition that counted absorbed sunlight as an energy output and
+applied no heat recovery. The physics fixes replaced it with a single
+defensible definition (00_Orchestrator/eroi.py), which gave 3.75 and passed.
+That 3.75 then turned out to rest on a 200 W parasitic load that could not
+deliver the photons the biomass needs: with the load derived from the photon
+budget, EROI is 0.0352 and the gate fails. It then fell again, to 0.0328,
+once the ethanol stream stopped being 30% of the exhaust CO2 and started
+being computed from a catalyst inventory nobody has specified. Five of five
+gates now fail.
 
 Run: pytest software_and_ai/digital_twin/tests
 """
@@ -119,19 +124,36 @@ def test_missing_phase_script_makes_main_exit_nonzero(orchestrator, tmp_path, mo
 def test_gate_check_measures_the_current_design_point(gates):
     measured = gates.measure()
     # Current design point -- see SIMULATION_REPORT.md.
-    assert measured['eroi'] == pytest.approx(3.75, abs=0.01)
+    # EROI was 3.75 and passing until the lighting load was derived from the
+    # photon budget instead of asserted at 200 W (test_energy_carbon.py), and
+    # 0.0352 until the ethanol stream was sized by catalyst mass
+    # (test_photocatalysis.py).
+    assert measured['eroi'] == pytest.approx(0.0328, abs=0.0005)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_two_of_the_three_gates_currently_fail(gates):
+def test_all_six_gates_currently_fail(gates):
+    """No gate passes.
+
+    Three gates have been added since this file was written: net operational
+    CO2 (energy_carbon.py), shear decidability (hydrodynamic_stress.py) and
+    char characterisation (pyrolysis_kinetics.py). The last two are not
+    thresholds on a quantity -- they fail while a measurement is absent, and
+    the only way to pass them is to take it. The EROI gate went red once the
+    lighting load stopped being asserted at 200 W. No threshold was relaxed
+    to get here -- see test_gate_thresholds_are_the_documented_ones.
+    """
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 3
+    assert len(evaluated) == 6
     failed = [name for name, _value, passed in evaluated if not passed]
-    # EROI passes at 3.75; recalcitrance and thermal recovery do not.
-    assert len(failed) == 2, f"expected two failing gates, got {failed}"
+    assert len(failed) == 6, f"expected six failing gates, got {failed}"
+    assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
+    assert any('Net CO2' in name for name in failed)
+    assert any('Shear question' in name for name in failed)
+    assert any('Char characterised' in name for name in failed)
 
 
 def test_gate_check_main_exits_nonzero_while_gates_fail(gates):
@@ -142,6 +164,9 @@ def test_gate_thresholds_are_the_documented_ones(gates):
     assert gates.EROI_MIN == 3.5
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
+    assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
+    assert gates.REQUIRE_SHEAR_DECIDABLE is True
+    assert gates.REQUIRE_CHAR_CHARACTERISED is True
 
 
 # ---------------------------------------------------------------------------
