@@ -495,10 +495,11 @@ def test_no_gate_threshold_was_relaxed_and_none_passes(gates):
     assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
 
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 4
+    assert len(evaluated) == 5
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert len(failed) == 4, f"expected four failing gates, got {failed}"
+    assert len(failed) == 5, f"expected five failing gates, got {failed}"
     assert any('EROI' in name for name in failed)
+    assert any('Shear question' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
     assert any('Net CO2' in name for name in failed)

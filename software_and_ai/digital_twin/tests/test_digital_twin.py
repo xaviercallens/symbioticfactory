@@ -9,7 +9,7 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
   * a failing simulation phase makes the orchestrator fail, loudly;
   * an unknown --module value is an error, not an empty success;
   * check_gates.py measures the design point and fails while the gates are
-    not met (four of them since energy_carbon.py landed).
+    not met (five of them since the shear gate landed).
 
 Several assertions below deliberately pin the measured design point (EROI
 0.0352, O:C 0.247, 39% recovery). ALL of them are BAD. When the physics
@@ -128,22 +128,23 @@ def test_gate_check_measures_the_current_design_point(gates):
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_all_four_gates_currently_fail(gates):
+def test_all_five_gates_currently_fail(gates):
     """No gate passes.
 
-    A fourth gate (net operational CO2) was added with energy_carbon.py, and
-    the EROI gate went red once the lighting load stopped being asserted at
-    200 W. No threshold was relaxed to get here -- see
-    test_gate_thresholds_are_the_documented_ones.
+    Two gates were added: net operational CO2 (energy_carbon.py) and shear
+    decidability (hydrodynamic_stress.py). The EROI gate went red once the
+    lighting load stopped being asserted at 200 W. No threshold was relaxed
+    to get here -- see test_gate_thresholds_are_the_documented_ones.
     """
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 4
+    assert len(evaluated) == 5
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert len(failed) == 4, f"expected four failing gates, got {failed}"
+    assert len(failed) == 5, f"expected five failing gates, got {failed}"
     assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
     assert any('Net CO2' in name for name in failed)
+    assert any('Shear question' in name for name in failed)
 
 
 def test_gate_check_main_exits_nonzero_while_gates_fail(gates):
@@ -155,6 +156,7 @@ def test_gate_thresholds_are_the_documented_ones(gates):
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
     assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
+    assert gates.REQUIRE_SHEAR_DECIDABLE is True
 
 
 # ---------------------------------------------------------------------------

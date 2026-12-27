@@ -4,7 +4,7 @@ Symbiotic Factory — Digital Twin Gate Check
 Module: check_gates.py
 License: GNU GPLv3
 
-Evaluates the four design gates the project claims to enforce, straight from
+Evaluates the five design gates the project claims to enforce, straight from
 the simulation code, and exits non-zero if any of them is not met.
 
     Gate 1  Systemic EROI            > 3.5   (idaes_master_flowsheet.py)
@@ -15,6 +15,9 @@ the simulation code, and exits non-zero if any of them is not met.
     Gate 3  HX thermal recovery      > 85%   (heat_exchanger_model.py, baseline)
     Gate 4  Net operational CO2       < 0     (energy_carbon.py, on the grid
                                                the flowsheet is sited on)
+    Gate 5  Shear question decidable   true    (hydrodynamic_stress.py: the
+                                               trichome length distribution
+                                               of this culture is measured)
 
 Gate 4 was added with the energy/carbon module. It does NOT relax gates 1-3;
 it reports one more thing the design has to be true about, and it is red too:
@@ -54,6 +57,16 @@ RECOVERY_MIN_PCT = 85.0
 #: a net emitter is not a weaker version of the claim, it is the opposite.
 NET_CO2_MAX_KG_PER_KG = 0.0
 
+#: Gate 5: the shear question must be ANSWERABLE. It is not a threshold on a
+#: stress, because no critical shear stress exists in the literature for
+#: Arthrospira platensis and the criterion in pascals is ill-posed for a
+#: filament -- the trichome's diameter tolerates ~247 W/kg and its length
+#: ~1.2e-4 W/kg, six orders of magnitude apart. The gate therefore fails
+#: while the trichome length distribution of THIS culture is unmeasured. It
+#: is a gate on a missing measurement, and the only way to pass it is to
+#: take it. See VALIDATION_DATASET.md, point 4.
+REQUIRE_SHEAR_DECIDABLE = True
+
 #: The pyrolysis temperature the master flowsheet actually operates at
 #: (TERREPyrolyzer(pyro_temp_C=500.0)).
 DESIGN_PYROLYSIS_TEMP_C = 500.0
@@ -71,6 +84,7 @@ def measure():
     """Return the measured value of each gated quantity."""
     flowsheet = _load("00_Orchestrator/idaes_master_flowsheet.py", "flowsheet")
     carbon = _load("00_Orchestrator/energy_carbon.py", "energy_carbon")
+    shear = _load("02_WATER_Simulations/hydrodynamic_stress.py", "shear")
     pyrolysis = _load("03_TERRE_Simulations/pyrolysis_kinetics.py", "pyrolysis")
     heat_exchanger = _load("04_FIRE_Simulations/heat_exchanger_model.py", "hx")
 
@@ -93,6 +107,10 @@ def measure():
         'net_co2_kg_per_kg': float(balance['net_co2_kg_per_kg']),
         'grid_intensity_gCO2e_per_kWh': float(grid_intensity),
         'break_even_gCO2e_per_kWh': float(balance['break_even_gCO2e_per_kWh']),
+        'shear_is_decidable': bool(shear.is_decidable()),
+        'trichome_length_measured_um': shear.TRICHOME_LENGTH_MEASURED_UM,
+        'kolmogorov_length_um_at_design': float(
+            shear.kolmogorov_length_um(0.15)),
     }
 
 
@@ -111,6 +129,9 @@ def evaluate(measured):
         (f"Net CO2 < 0 at {measured['grid_intensity_gCO2e_per_kWh']:.1f} g/kWh",
          f"{measured['net_co2_kg_per_kg']:+.2f}",
          measured['net_co2_kg_per_kg'] < NET_CO2_MAX_KG_PER_KG),
+        ("Shear question decidable (trichome length measured)",
+         "measured" if measured['shear_is_decidable'] else "ABSENT",
+         measured['shear_is_decidable'] or not REQUIRE_SHEAR_DECIDABLE),
     ]
 
 
@@ -134,6 +155,21 @@ def main():
               "report came")
         print("  from a 200 W parasitic load that could not deliver the "
               "photons.")
+        print("=" * 70)
+    if not measured['shear_is_decidable']:
+        print(f"  Gate 5: the trichome length distribution of this culture is "
+              f"NOT measured, so")
+        print(f"  the shear question has no answer. At the design pump power "
+              f"the Kolmogorov")
+        print(f"  length is "
+              f"{measured['kolmogorov_length_um_at_design']:.0f} um against a "
+              f"trichome 200-500 um long: the")
+        print("  eddies are ALREADY smaller than the filament, which is the "
+              "opposite of the")
+        print("  'no shear problem' the design documents concluded from a "
+              "50 Pa threshold")
+        print("  that has no source for this organism. "
+              "VALIDATION_DATASET.md, point 4.")
         print("=" * 70)
     print(f"  Gate 4 units: kg CO2e net per kg dry biomass, positive = "
           f"emitter. Break-even")
