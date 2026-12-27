@@ -82,7 +82,7 @@ python -m pytest tests -q
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
 | Net operational CO₂ | < 0 | **+0.38 kg/kg** dry at 19.6 gCO₂e/kWh | ❌ |
 | Shear question decidable | measured | **trichome length ABSENT** | ❌ |
-| Nutrient closure | not stated | N **7.4%**, P **26.6%** | ❌ |
+| Nutrient closure | N 24.5%, P 88.6% (published) | N **0.8%**, P **0.8%** as built; P 74.2% with a struvite unit, N capped at 6.25% by stoichiometry | ❌ |
 
 **No gate passes.** EROI read 3.75 and passed until the LED load stopped being
 asserted at 200 W and started being derived from the photon budget

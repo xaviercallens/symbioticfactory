@@ -17,6 +17,11 @@ true and the twin stops disclaiming that correlation — and only that one.
 | 4 | Trichome length distribution | µm | Calibrated micrographs, n ≥ 200 filaments | *(empty)* | `02_WATER_Simulations/hydrodynamic_stress.py` |
 | 5 | Dry weight | g·L⁻¹ | Filter, rinse, 105 °C to constant mass | *(empty)* | `05_WETWARE_Simulations/chlorella_flux.py` |
 | 6 | CO₂ cylinder mass loss | kg·h⁻¹ | Gravimetric, cylinder on a balance over ≥ 6 h | *(empty)* | `00_Orchestrator/idaes_master_flowsheet.py` |
+| 7 | **Phosphorus partition** into the HTL aqueous phase | % of feed P | ICP-OES on feed, biocrude, hydrochar and liquor; close the balance | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
+| 8 | Nitrogen partition into the HTL aqueous phase | % of feed N | Kjeldahl or elemental analyser on the same four streams | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
+| 9 | Struvite phosphorus recovery on THIS liquor | % of aqueous P | Mg dosing to pH 9-10, filter, weigh and assay the solid | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
+| 10 | Dilution at which the culture grows in the liquor | fold | Growth-rate series against dilution, to no-growth | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
+| 11 | Sodium and sulphate accumulation per loop cycle | g/L per cycle | Ion chromatography over repeated cycles | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
 
 ## Why each one, and what it settles
 
@@ -79,6 +84,27 @@ balance. The twin assumes CUE = 0.65 from membrane-carbonation measurements
 stoichiometry alone needs 1.83 — a 56 % overhead. Weighing the cylinder is
 the direct measurement of that number, and it is the cheapest row in this
 table.
+
+### Rows 7 to 11: the nutrient loop
+
+Row 7 is the one that decides a published claim. The project
+publishes 88.6% phosphorus closure. Closure is partition x recovery, so at
+the best published recovery (92.8%, and that from spent coffee grounds rather
+than algal liquor) the claim needs **95.5%** of the feed's phosphorus to
+reach the liquor — against the 80% a 2025 review gives for nutrients
+generally. Phosphorus does partition strongly, so this is not settled against
+the claim; it is unmeasured, and the claim has no partition figure behind it
+at all. One ICP-OES balance closes the question.
+
+No measurement can rescue the nitrogen claim. Struvite is MgNH4PO4.6H2O, one
+nitrogen per phosphorus, and the culture wants sixteen per Redfield. Recovery
+of phosphorus as struvite therefore returns at most **6.25%** of the nitrogen
+demand whatever any of these rows says. The published 24.5% is 3.9x that.
+Reaching it needs a nitrogen-specific route this design does not have.
+
+Row 11 is what stops any of it running closed indefinitely: sodium and
+sulphate are not consumed by the culture and accumulate cycle on cycle, so a
+purge is required and the purge carries nutrients out with it.
 
 ## How the twin uses this file
 

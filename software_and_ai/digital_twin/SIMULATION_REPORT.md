@@ -209,8 +209,12 @@ is load-bearing, not a refinement.
 ### Nutrient Recycling Closure
 | Nutrient | Closure | Previously published |
 |---|---|---|
-| Nitrogen (N) | **7.4%** | 24.5% |
-| Phosphorus (P) | **26.6%** ❌ | 88.6% ✅ |
+| Nitrogen (N) | **0.8%** ❌ | 24.5% |
+| Phosphorus (P) | **0.8%** ❌ | 88.6% |
+
+As built, with the equipment this design specifies. Were a struvite
+precipitation unit installed, phosphorus would reach **74.2%** and nitrogen
+**5.4%** — see `02_WATER_Simulations/nutrient_recovery.py`.
 
 The old figures divided recovered nutrients by a biomass demand that was 3.4×
 too large in the numerator's favour; N and P are also fed as elements rather
@@ -254,9 +258,15 @@ not a life-cycle one.
 2. **The recalcitrance gate fails.** O:C at the flowsheet's 500 °C pyrolysis
    setpoint is **0.247** against a 0.2 target; 554 °C is required. This is now
    the binding design defect, not the EROI.
-3. **Nutrient closure is far worse than published** (N 7.4%, P 26.6%), so
+3. **Nutrient closure is far worse than published** (N 0.8%, P 0.8%), so
    external fertiliser dominates. Struvite precipitation on the HTL aqueous
-   phase remains the obvious next step, but no code models it.
+   phase is now modelled (`nutrient_recovery.py`) and would bring phosphorus
+   to 74.2% — but no such unit is specified, so the plant is not credited
+   with it. Nitrogen is the harder half and stays that way: struvite is one
+   N per P against a culture wanting sixteen, so it cannot return more than
+   **6.25%** of the nitrogen demand at any recovery. The published 24.5% is
+   3.9× that ceiling, and the published 88.6% phosphorus closure would need
+   95.5% of the feed's P in the liquor against a review figure of 80%.
 
 ### Projected EROI — *not computed, do not cite*
 The previous "+85% recovery → 8.5, +70% N → 9.2, + syngas co-firing → 12.0"
@@ -277,7 +287,7 @@ corrections:
   *The 200 W that was really 768 kW* below.
 * The **O:C recalcitrance gate fails** (0.247 vs 0.2 at the 500 °C setpoint).
 * **Recovery is 39%** against an 85% design target, needing 14.8 m of exchanger.
-* **Nutrient closure fails** (N 7.4%, P 26.6%).
+* **Nutrient closure fails** (N 0.8%, P 0.8% as built).
 * The **fermentation, algal-growth, and wicking models are assumed correlations**
   fitted to nothing, several of them centred on the setpoints they appear to
   validate. No CFD, FEA, FBA or chemical-kinetics engine runs anywhere in this

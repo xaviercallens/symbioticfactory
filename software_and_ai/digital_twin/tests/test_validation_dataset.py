@@ -53,9 +53,26 @@ def test_the_dataset_exists(dataset_text):
 
 
 def test_it_is_still_empty_and_says_so(dataset_text):
-    """When this fails because a row was filled, fill in the module too."""
+    """When this fails because a row was filled, fill in the module too.
+
+    Eleven rows, not six: five cover the nutrient loop, of which the
+    phosphorus partition is the one that decides whether the published 88.6%
+    closure can stand. They were added because measurements were found to be
+    missing, not because any were taken. The file is still empty.
+    """
     assert "**Status: EMPTY.**" in dataset_text
-    assert dataset_text.count("*(empty)*") == 6
+    assert dataset_text.count("*(empty)*") == 11
+
+
+def test_the_nutrient_rows_name_what_no_measurement_can_rescue(dataset_text):
+    """The nitrogen ceiling is stoichiometric, so the file says so.
+
+    Someone reading a list of pending measurements could reasonably assume
+    every gap is one measurement away from closing. One of them is not.
+    """
+    assert "No measurement can rescue the nitrogen claim" in dataset_text
+    assert "6.25%" in dataset_text
+    assert "95.5%" in dataset_text
 
 
 #: The five measurement families the twin is waiting for, with the unit each
