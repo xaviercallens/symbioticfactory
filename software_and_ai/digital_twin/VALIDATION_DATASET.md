@@ -17,6 +17,8 @@ true and the twin stops disclaiming that correlation — and only that one.
 | 4 | Trichome length distribution | µm | Calibrated micrographs, n ≥ 200 filaments | *(empty)* | `02_WATER_Simulations/hydrodynamic_stress.py` |
 | 5 | Dry weight | g·L⁻¹ | Filter, rinse, 105 °C to constant mass | *(empty)* | `05_WETWARE_Simulations/chlorella_flux.py` |
 | 6 | CO₂ cylinder mass loss | kg·h⁻¹ | Gravimetric, cylinder on a balance over ≥ 6 h | *(empty)* | `00_Orchestrator/idaes_master_flowsheet.py` |
+| 7 | Char **organic** carbon, Corg, and the molar **H:Corg** | wt% daf, and mol/mol | Acid treatment to drive off carbonates, then ultimate analysis on the residue | *(empty)* | `03_TERRE_Simulations/pyrolysis_kinetics.py` |
+| 8 | Char inorganic (carbonate) carbon | wt% of total C | By difference against total carbon, same run as row 7 | *(empty)* | `00_Orchestrator/energy_carbon.py` |
 
 ## Why each one, and what it settles
 
@@ -79,6 +81,31 @@ balance. The twin assumes CUE = 0.65 from membrane-carbonation measurements
 stoichiometry alone needs 1.83 — a 56 % overhead. Weighing the cylinder is
 the direct measurement of that number, and it is the cheapest row in this
 table.
+
+### Rows 7 and 8: the ratio every framework actually asks for
+
+The twin reports H:C against **total** carbon, because the source paper
+reports ultimate analysis and no carbonate determination. Every permanence
+framework specifies H:C of the **organic** carbon. These are not the same
+number, and the direction of the difference is known without measuring it:
+
+    Corg <= Ctotal   =>   H:Corg >= H:C
+
+so a total-carbon ratio **understates** H:Corg and is therefore optimistic
+about permanence. For a macroalgal char this is not a rounding concern: Ulva
+is a high-ash feedstock, and ash is exactly what carries inorganic carbon.
+How much is unmeasured, so the size of the optimism is unknown.
+
+Until row 7 is filled, `hc_org_ratio()` returns `None` rather than
+the total-carbon figure, and `carbon_currencies()` claims a permanence
+fraction of **0.0**. The 0.5 it used to claim was the lower of two H:Corg
+bands that this char, at H:C 1.012, is above both of — not a conservative
+choice but a band the sample never reaches — and attributed to a framework
+that could not be identified against its primary source.
+
+Filling these rows cannot make the net CO2 gate pass on its own: withdrawing
+the claimed removal moved the net the wrong way, and restoring a defensible
+one would at most move it back.
 
 ## How the twin uses this file
 

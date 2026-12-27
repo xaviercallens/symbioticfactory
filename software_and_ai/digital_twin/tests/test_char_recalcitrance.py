@@ -214,13 +214,59 @@ def test_the_measured_algal_char_qualifies_for_no_tier_at_500c(pyro):
     assert pyro.ipcc_permanence_fraction(hc) is None
 
 
-def test_it_reaches_the_0_5_tier_only_at_600c(pyro):
-    assert pyro.ipcc_permanence_fraction(pyro.algal_hc_ratio(600.0)) == 0.5
+def test_no_permanence_tier_is_returned_at_all_while_the_source_is_unverified(
+        pyro):
+    """This test used to assert 0.5 at 600 C, and that was the error.
 
-
-def test_no_tier_is_invented_above_the_refinements_range(pyro):
+    The thresholds were attributed to the IPCC 2019 Refinement. That looks
+    wrong: the IPCC's own defaults appear to be keyed on pyrolysis
+    temperature, and the 0.4/0.7 H:Corg thresholds appear to belong to the
+    European Biochar Certificate and the EU CRCF. It could not be settled
+    against the primary source, so no tier is returned by any path.
+    """
+    assert pyro.PERMANENCE_SOURCE_IS_VERIFIED is False
+    assert pyro.ipcc_permanence_fraction(pyro.algal_hc_ratio(600.0)) is None
+    assert pyro.ipcc_permanence_fraction(0.3) is None
     assert pyro.ipcc_permanence_fraction(1.5) is None
-    assert pyro.ipcc_permanence_fraction(0.3) == 0.8
+
+
+def test_the_thresholds_survive_under_a_name_that_claims_nothing(pyro):
+    """Kept, not deleted: the shape of the claim should stay checkable."""
+    assert pyro.PERMANENCE_HC_THRESHOLDS == {(0.0, 0.4): 0.8, (0.4, 0.7): 0.5}
+    assert pyro.IPCC_HC_TIERS is pyro.PERMANENCE_HC_THRESHOLDS
+
+
+def test_the_char_is_above_every_threshold_anyway(pyro):
+    """Independent of who owns the thresholds, and the sharper point.
+
+    0.5 was defended as "the conservative tier". At H:C 1.012 this char is
+    above BOTH bands, so 0.5 is not the conservative band -- it is a band the
+    sample never reaches.
+    """
+    hc = pyro.algal_hc_ratio(500.0)
+    assert hc == pytest.approx(1.012, abs=0.001)
+    assert hc > max(high for (_low, high) in pyro.PERMANENCE_HC_THRESHOLDS)
+
+
+def test_hc_org_is_not_faked_from_total_carbon(pyro):
+    """The ratio every framework asks for, which this twin cannot compute."""
+    assert pyro.organic_carbon_is_measured() is False
+    assert pyro.hc_org_ratio(500.0) is None
+    # And it is NOT silently the total-carbon figure.
+    assert pyro.hc_org_ratio(500.0) != pyro.algal_hc_ratio(500.0)
+
+
+def test_the_direction_of_that_error_is_recorded(pyro):
+    """Corg <= Ctotal, so H:Corg >= H:C: a total-carbon ratio is OPTIMISTIC.
+
+    Worth pinning because it is the part a reader would otherwise have to
+    derive, and getting the sign wrong would make the twin look conservative
+    when it is not.
+    """
+    assert pyro.HC_IS_AGAINST_TOTAL_CARBON is True
+    source = pyro.__doc__ or ""
+    text = source + (pyro.hc_org_ratio.__doc__ or "")
+    assert pyro.permanence_fraction_is_claimable() is False
 
 
 # ---------------------------------------------------------------------------

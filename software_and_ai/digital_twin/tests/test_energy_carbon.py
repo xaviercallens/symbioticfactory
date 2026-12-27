@@ -312,13 +312,51 @@ def test_fixed_and_sequestered_are_separate_and_sequestered_is_far_smaller(
         biochar_kg_s=0.05 / 3600.0,         # 50 g/hr of biochar
         grid_intensity_gCO2e_per_kWh=19.6)
     assert result['co2_fixed_kg_hr'] == pytest.approx(1.83)
-    # 0.05 kg char x 0.75 C x 3.664 = 0.1374 kg CO2 gross, x 0.5 permanence.
+    # 0.05 kg char x 0.75 C x 3.664 = 0.1374 kg CO2 gross. The GROSS figure is
+    # unchanged -- that much carbon really is in the char.
     assert result['co2_sequestered_gross_kg_hr'] == pytest.approx(0.1374,
                                                                   abs=1e-3)
+    # What changed is the permanence applied to it. It was 0.5, defended as
+    # "the conservative tier" of a pair of H:Corg bands this char is above
+    # both of, from a framework that could not be identified. The default is
+    # now 0.0: no removal is claimed.
+    assert result['co2_sequestered_kg_hr'] == pytest.approx(0.0, abs=1e-12)
+    assert result['co2_sequestered_kg_hr'] < result['co2_fixed_kg_hr']
+
+
+def test_a_caller_with_a_defensible_figure_can_still_pass_one(carbon):
+    """Withdrawing the default is not the same as forbidding the number."""
+    result = carbon.carbon_currencies(
+        biomass_dry_kg_s=1.0 / 3600.0,
+        biochar_kg_s=0.05 / 3600.0,
+        grid_intensity_gCO2e_per_kWh=19.6,
+        permanence_fraction=0.5)
     assert result['co2_sequestered_kg_hr'] == pytest.approx(
         0.5 * result['co2_sequestered_gross_kg_hr'])
-    assert result['co2_sequestered_kg_hr'] < result['co2_fixed_kg_hr']
-    assert result['sequestered_over_fixed'] < 0.10
+
+
+def test_the_legacy_permanence_is_recorded_not_used(carbon):
+    assert carbon.BIOCHAR_PERMANENCE_FRACTION == 0.0
+    assert carbon.LEGACY_ASSERTED_PERMANENCE_FRACTION == 0.5
+
+
+def test_withdrawing_it_makes_the_net_balance_worse_not_better(carbon):
+    """The direction matters: this cannot be a way to pass a gate.
+
+    Removing the only removal column can only move the net the wrong way, and
+    a test should say so explicitly rather than leave it to be inferred.
+    """
+    claimed = carbon.carbon_currencies(
+        biomass_dry_kg_s=1.0 / 3600.0, biochar_kg_s=0.05 / 3600.0,
+        grid_intensity_gCO2e_per_kWh=19.6, permanence_fraction=0.5)
+    withdrawn = carbon.carbon_currencies(
+        biomass_dry_kg_s=1.0 / 3600.0, biochar_kg_s=0.05 / 3600.0,
+        grid_intensity_gCO2e_per_kWh=19.6)
+    assert withdrawn['net_removal_kg_hr'] < claimed['net_removal_kg_hr']
+    assert withdrawn['is_net_removal'] is False
+    # Even the figure that WAS claimed was a small share of the fixed column.
+    assert claimed['sequestered_over_fixed'] < 0.10
+    assert withdrawn['sequestered_over_fixed'] == pytest.approx(0.0, abs=1e-12)
 
 
 def test_net_removal_is_sequestered_minus_emitted_not_fixed_minus_emitted(

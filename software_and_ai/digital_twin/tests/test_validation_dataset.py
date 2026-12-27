@@ -53,9 +53,30 @@ def test_the_dataset_exists(dataset_text):
 
 
 def test_it_is_still_empty_and_says_so(dataset_text):
-    """When this fails because a row was filled, fill in the module too."""
+    """When this fails because a row was filled, fill in the module too.
+
+    Eight rows, not six: organic carbon and inorganic (carbonate) carbon were
+    added when it emerged that the twin reports H:C against TOTAL carbon
+    while every permanence framework specifies H:Corg. Rows were added
+    because a measurement was found to be missing, not because any was taken.
+    """
     assert "**Status: EMPTY.**" in dataset_text
-    assert dataset_text.count("*(empty)*") == 6
+    assert dataset_text.count("*(empty)*") == 8
+
+
+def test_the_organic_carbon_rows_say_which_way_the_error_runs(dataset_text):
+    """Corg <= Ctotal, so H:Corg >= H:C: the twin's ratio is OPTIMISTIC.
+
+    A reader who got this sign backwards would think the twin was being
+    cautious when it was doing the opposite, so the file states it.
+    """
+    assert "H:Corg >= H:C" in dataset_text
+    assert "understates" in dataset_text
+    assert "optimistic" in dataset_text
+
+
+def test_filling_those_rows_cannot_pass_the_co2_gate_by_itself(dataset_text):
+    assert "cannot make the net CO2 gate pass on its own" in dataset_text
 
 
 #: The five measurement families the twin is waiting for, with the unit each
