@@ -257,11 +257,26 @@ def test_water_stream_is_actually_used(flowsheet):
 
 
 def test_full_flowsheet_closes_and_reports_eroi(flowsheet):
+    """EROI is 0.0375, not the 3.75 this test used to pin.
+
+    The 3.75 was computed from a 200 W asserted parasitic load; the lighting
+    load is now derived from the photon budget in energy_carbon.py, which is
+    ~768 kW for the biomass this flowsheet claims. Energy IN went up ~100x
+    and EROI went down by the same factor. The gate was NOT relaxed.
+    """
     eroi_value = flowsheet.run_master_flowsheet(verbose=False)
-    assert eroi_value == pytest.approx(3.75, abs=0.05)
+    # 0.0352 until the ethanol stream was sized from catalyst mass rather
+    # than asserted as 30% of the exhaust: that stream was 3,605 W of the
+    # exported energy, and with no catalyst inventory specified it is zero.
+    # See photocatalysis.py.
+    assert eroi_value == pytest.approx(0.0328, abs=0.0005)
     # Measured at the exchanger's real 39% effectiveness, not at a target.
     assert flowsheet.run_master_flowsheet(heat_recovery_fraction=0.0,
                                           verbose=False) < eroi_value
+    # Heat recovery is now a rounding error against the lighting load: even
+    # perfect recovery cannot reach the gate.
+    assert flowsheet.run_master_flowsheet(heat_recovery_fraction=1.0,
+                                          verbose=False) < 3.5
 
 
 # ---------------------------------------------------------------------------

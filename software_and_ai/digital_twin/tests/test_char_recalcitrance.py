@@ -238,11 +238,21 @@ def test_the_oc_gate_still_reports_the_same_value(gates):
     assert gates.measure()['oc_ratio'] == pytest.approx(0.247, abs=0.001)
 
 
-def test_there_is_now_a_fourth_gate_and_it_fails(gates):
+def test_there_is_now_a_sixth_gate_and_it_fails(gates):
+    """Sixth, not fourth: net CO2 and shear decidability landed first.
+
+    What matters is that the gates ACCUMULATE -- a gate added by an earlier
+    change must still be there, and this asserts all six by name so a merge
+    cannot quietly drop one.
+    """
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 4
+    assert len(evaluated) == 6
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert any('Char characterised' in name for name in failed)
+    assert len(failed) == 6
+    for expected in ('EROI', 'O:C', 'recovery', 'Net CO2', 'Shear question',
+                     'Char characterised'):
+        assert any(expected in name for name in failed), \
+            f"gate {expected!r} went missing"
 
 
 def test_the_gate_check_surfaces_the_measured_algal_figure(gates):

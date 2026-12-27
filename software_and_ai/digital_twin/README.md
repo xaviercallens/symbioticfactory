@@ -76,11 +76,19 @@ python -m pytest tests -q
 
 | Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
-| Systemic EROI | > 3.5 | **3.75** (at 39% heat recovery) | ✅ |
+| Systemic EROI | > 3.5 | **0.0328** (at 39% heat recovery) | ❌ |
 | Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint, from a lignocellulosic curve; measured algal char is **0.632** | ❌ |
 | Char characterised for this feedstock | measured | **ABSENT** | ❌ |
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
+| Net operational CO₂ | < 0 | **+0.38 kg/kg** dry at 19.6 gCO₂e/kWh | ❌ |
+| Shear question decidable | measured | **trichome length ABSENT** | ❌ |
 | Nutrient closure | not stated | N **7.4%**, P **26.6%** | ❌ |
+
+**No gate passes.** EROI read 3.75 and passed until the LED load stopped being
+asserted at 200 W and started being derived from the photon budget
+(`00_Orchestrator/energy_carbon.py`): the real figure is ~768 kW, the lighting
+term had been understated ~3842×, and EROI was inflated ~100×. No threshold
+was relaxed.
 
 EROI comes from one place — `00_Orchestrator/eroi.py` — and is defined as
 exported fuel energy over net purchased energy, with incident sunlight excluded
@@ -89,7 +97,8 @@ passed in explicitly, and embodied energy excluded. It is an operating EROI, not
 a life-cycle one. Two earlier and mutually incompatible definitions produced
 2.04 and a never-computed 8.5; both are gone.
 
-> **This does not clear anything for construction.** Two of four gates fail, and
-> the models behind the two numbers that look healthy are uncalibrated
-> correlations. See [`SIMULATION_REPORT.md`](SIMULATION_REPORT.md) for what each
+> **This does not clear anything for construction.** All five gates fail, and
+> every correlation behind the numbers is uncalibrated — see
+> [`VALIDATION_DATASET.md`](VALIDATION_DATASET.md) for the six measurements
+> that would change that. See [`SIMULATION_REPORT.md`](SIMULATION_REPORT.md) for what each
 > figure rests on.
