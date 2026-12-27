@@ -1,6 +1,21 @@
 * ============================================================================
 * Symbiotic Factory — Code_Aster FEA: HTL Pressure Vessel Stress Analysis
 * ============================================================================
+*
+*                      *** STUB — THIS FILE CANNOT RUN ***
+*
+* Two blocking problems:
+*   1. A Code_Aster .comm file is a Python script. Comments must start with
+*      '#'. Every '*' line in this file (41 of them) is a syntax error, so
+*      the file fails to parse on line 1.
+*   2. LIRE_MAILLAGE below has no mesh to read: no .med or .STEP file is
+*      committed anywhere in this repository.
+*
+* Consequence: NO safety factor has ever been computed from this analysis.
+* .github/CONTRIBUTING.md asks FIRE hardware PRs to attach a Code_Aster report
+* showing SF > 1.67; that cannot be produced from this file as it stands.
+* Treat every stress figure below as an intention, not a result.
+* ============================================================================
 * Module: 04_FIRE_Simulations / htl_autoclave_fea.comm
 * License: GNU GPLv3
 *

@@ -1,17 +1,58 @@
 """
-Symbiotic Factory — IDAES Master Flowsheet (DOE/NETL)
+Symbiotic Factory — Master Flowsheet (plain Python)
 ======================================================
 Module: 00_Orchestrator / idaes_master_flowsheet.py
 License: GNU GPLv3
 
-Builds a complete mass & energy balance flowsheet for the WEFC loop using
-the DOE's IDAES-PSE framework (built on Pyomo). Tracks every molecule of
-recycled Nitrogen, Phosphorus, and Carbon across all four modules.
+Mass & energy balance for the WEFC loop.
+
+This does NOT use IDAES-PSE or Pyomo despite its former title: it is a few
+hand-written classes evaluated once, in sequence. There is no equation-
+oriented solver, no degrees-of-freedom analysis and no physical property
+package behind any number here.
+
+What changed in the physics fix:
+  * water is now tracked as a stream, so the loop either closes or says it
+    does not. The previous version passed freshwater into the cycloreactor
+    and never used it, which let 4.24 kg/hr of freshwater "support" 151 kg/hr
+    of wet biomass;
+  * every block now reports its mass residual instead of accumulating totals
+    that were never compared;
+  * EROI comes from the shared definition in eroi.py and takes an explicit
+    heat-recovery fraction, measured from the heat-exchanger model rather
+    than assumed.
 
 Usage: python idaes_master_flowsheet.py
 """
 
+import importlib.util
+from pathlib import Path
+
 import numpy as np
+
+
+def _load(relative_to_twin, name):
+    """Import a twin module by path (the directories start with digits)."""
+    twin_dir = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(name, twin_dir / relative_to_twin)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_eroi = _load("00_Orchestrator/eroi.py", "sf_eroi")
+_hx = _load("04_FIRE_Simulations/heat_exchanger_model.py", "sf_heat_exchanger")
+
+#: Fraction of the process water leaving HTL that is recovered and returned to
+#: the cycloreactor. An assumption, not a measurement.
+WATER_RECYCLE_FRACTION = 0.90
+
+#: Molar masses used for the element balances.
+M_CO2 = 44.01
+M_C = 12.011
+M_H2O = 18.015
+M_H2 = 2.016
+M_O2 = 31.999
 
 
 # =============================================================================
@@ -54,9 +95,13 @@ class SUNEvaporator(UnitBlock):
         q_abs = self.ghi * self.membrane_area * self.lspr_efficiency
         self.energy_in_W = self.ghi * self.membrane_area
         freshwater_rate = q_abs / self.h_vap_eff  # kg/s
-        salt_reject = freshwater_rate * 0.035  # 3.5% salinity input
+        # Feed needed to yield that much distillate at 3.5% salinity, and the
+        # brine that leaves with the salt. Taking the reject as 3.5% of the
+        # DISTILLATE instead of the difference left the block 0.12% open.
+        saltwater_rate = freshwater_rate / 0.965
+        salt_reject = saltwater_rate - freshwater_rate
 
-        self.mass_in = {'saltwater': freshwater_rate / 0.965}
+        self.mass_in = {'saltwater': saltwater_rate}
         self.mass_out = {
             'freshwater': freshwater_rate,
             'brine_reject': salt_reject
@@ -75,10 +120,42 @@ class WATERCycloreactor(UnitBlock):
         self.kla = 0.05  # 1/s
         self.fixation_eff = 0.70
 
-    def compute(self, freshwater_rate_kg_s):
+    def compute(self, freshwater_rate_kg_s, recycled_water_kg_s=0.0):
         co2_fixed = self.co2_rate * self.fixation_eff
         co2_exhaust = self.co2_rate - co2_fixed
-        biomass_wet = co2_fixed * 1.8 / (1.0 - ALGAE_COMPOSITION['moisture'])
+
+        # Biomass from a CARBON balance, not from a made-up ratio.
+        # The previous line was `biomass_dry = co2_fixed * 1.8`, i.e. 1.8 kg of
+        # dry biomass per kg of CO2. That is the ratio inverted: dry algal
+        # biomass is ~50.5% carbon (ALGAE_COMPOSITION above), so fixing 1 kg of
+        # CO2 yields 1/1.85 = 0.54 kg of biomass, not 1.8 kg. chlorella_flux.py
+        # states the correct figure (1.83 kg CO2 per kg biomass) in its own
+        # comments. The old factor inflated every downstream product by 3.4x.
+        co2_per_dry_biomass = ALGAE_COMPOSITION['C'] * (M_CO2 / M_C)
+        biomass_dry = co2_fixed / co2_per_dry_biomass
+        biomass_wet = biomass_dry / (1.0 - ALGAE_COMPOSITION['moisture'])
+        self.co2_per_dry_biomass = co2_per_dry_biomass
+
+        # Water actually needed to carry that biomass at 85% moisture.
+        self.water_demand = biomass_wet * ALGAE_COMPOSITION['moisture']
+        self.water_available = freshwater_rate_kg_s + recycled_water_kg_s
+        self.water_deficit = max(0.0, self.water_demand - self.water_available)
+        self.water_closure = (self.water_available / self.water_demand
+                              if self.water_demand > 0 else float('inf'))
+
+        # Photosynthesis also consumes water and releases oxygen. Close the
+        # hydrogen and oxygen balances explicitly instead of letting ~8 kg/hr
+        # of O2 vanish:
+        #   H in biomass comes from water;
+        #   O released = O supplied by CO2 and H2O, minus O retained in biomass.
+        h_in_biomass = biomass_dry * ALGAE_COMPOSITION['H']
+        water_consumed = h_in_biomass * (M_H2O / M_H2)
+        o_from_co2 = co2_fixed * (1.0 - M_C / M_CO2)
+        o_from_water = water_consumed - h_in_biomass
+        o_in_biomass = biomass_dry * ALGAE_COMPOSITION['O']
+        o2_released = max(0.0, o_from_co2 + o_from_water - o_in_biomass)
+        self.water_consumed = water_consumed
+        self.o2_released = o2_released
 
         # Nutrient demand (Redfield ratio: C:N:P = 106:16:1)
         n_demand = co2_fixed * (14.0 * 16) / (12.0 * 106)  # kg N per kg CO2
@@ -86,14 +163,25 @@ class WATERCycloreactor(UnitBlock):
 
         self.mass_in = {
             'freshwater': freshwater_rate_kg_s,
+            'recycled_water': recycled_water_kg_s,
+            'water_DEFICIT': self.water_deficit,
+            'water_photosynthesis': water_consumed,
             'CO2': self.co2_rate,
             'N_nutrient': n_demand,
             'P_nutrient': p_demand
         }
         self.mass_out = {
             'wet_biomass': biomass_wet,
-            'CO2_exhaust': co2_exhaust
+            'CO2_exhaust': co2_exhaust,
+            'O2_released': o2_released,
+            'surplus_water': max(0.0, self.water_available - self.water_demand),
         }
+        #: Why this block still does not close exactly: nitrogen and
+        #: phosphorus are fed as elemental N and P, where in reality they
+        #: arrive as nitrate and phosphate, which carry their own oxygen. The
+        #: residual below is of that order and is reported, not hidden.
+        self.balance_note = ("N and P are fed as elements, not as nitrate and "
+                             "phosphate, so this block's residual is expected")
 
         # Parasitic: pump + LEDs
         self.energy_in_W = 150.0 + 50.0
@@ -122,27 +210,51 @@ class FIREBiorefinery(UnitBlock):
         n_recycled = aqueous_phase * 0.06  # ~60% N ends up in aqueous
         p_recycled = aqueous_phase * 0.03
 
-        # Z-Scheme: CO2 → CO → Ethanol
+        # Z-Scheme: CO2 → CO → Ethanol.
+        # Wood-Ljungdahl: 6 CO + 3 H2O → C2H5OH + 4 CO2, i.e. per kg of CO
+        # consumed, 0.274 kg ethanol, 1.048 kg CO2 back out and 0.321 kg of
+        # water in. Tracking those closes the carbon side of the block.
         co_produced = co2_exhaust_kg_s * 0.30
+        co2_unconverted = co2_exhaust_kg_s - co_produced
         ethanol = co_produced * self.ethanol_yield_per_co
+        co2_from_fermentation = co_produced * (4 * 44.01) / (6 * 28.01)
+        water_for_fermentation = co_produced * (3 * 18.015) / (6 * 28.01)
 
-        # Energy
+        # Energy. This is the RAW thermal demand of heating the slurry; the
+        # economizer's recovery is applied once, in eroi.py, so that it cannot
+        # be double-counted here.
         water_mass = biomass_wet_kg_s * ALGAE_COMPOSITION['moisture']
         self.energy_in_W = water_mass * 4200 * (self.htl_temp - 25.0)
         biocrude_hhv = 36e6  # J/kg
         ethanol_hhv = 29.7e6
-        self.energy_out_W = biocrude * biocrude_hhv + ethanol * ethanol_hhv
+        self.biocrude_W = biocrude * biocrude_hhv
+        self.ethanol_W = ethanol * ethanol_hhv
+        self.energy_out_W = self.biocrude_W + self.ethanol_W
 
-        self.mass_in = {'wet_biomass': biomass_wet_kg_s, 'CO2_exhaust': co2_exhaust_kg_s}
+        # The process water does not vanish: it leaves with the aqueous phase
+        # and most of it can be returned to the cycloreactor.
+        self.water_out = water_mass
+        self.water_recycled = water_mass * WATER_RECYCLE_FRACTION
+
+        self.mass_in = {
+            'wet_biomass': biomass_wet_kg_s,
+            'CO2_exhaust': co2_exhaust_kg_s,
+            'water_for_fermentation': water_for_fermentation,
+        }
         self.mass_out = {
             'biocrude': biocrude,
             'ethanol': ethanol,
             'hydrochar': hydrochar,
-            'aqueous_recycle': aqueous_phase,
-            'N_recycled': n_recycled,
-            'P_recycled': p_recycled,
-            'htl_gas': htl_gas
+            'aqueous_organics': aqueous_phase,
+            'process_water': self.water_out,
+            'htl_gas': htl_gas,
+            'CO2_unconverted': co2_unconverted,
+            'CO2_from_fermentation': co2_from_fermentation,
         }
+        # Reported, but NOT added to the mass total: these nutrients are
+        # dissolved inside aqueous_organics, so summing them would
+        # double-count them.
+        self.substreams = {'N_recycled': n_recycled, 'P_recycled': p_recycled}
         return hydrochar, n_recycled, p_recycled
 
 
@@ -163,72 +275,135 @@ class TERREPyrolyzer(UnitBlock):
 
         syngas_hhv = 10e6  # J/kg
         self.energy_in_W = hydrochar_kg_s * 2.0e6  # Endothermic demand
-        self.energy_out_W = syngas * syngas_hhv
+        self.syngas_W = syngas * syngas_hhv
+        self.energy_out_W = self.syngas_W
         return biochar
 
 
 # =============================================================================
 # Master Flowsheet — Close the Loop
 # =============================================================================
-def run_master_flowsheet():
-    print("=" * 70)
-    print("  SYMBIOTIC FACTORY — IDAES MASTER FLOWSHEET")
-    print("  Complete Mass & Energy Balance of the WEFC Loop")
-    print("=" * 70)
+def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
+    """Evaluate the loop once and return the systemic EROI.
+
+    Args:
+        heat_recovery_fraction: economizer effectiveness, 0..1. Defaults to
+            the effectiveness the heat-exchanger model actually achieves at
+            its baseline design, so the two models cannot disagree silently.
+        verbose: print the full report.
+    """
+    if heat_recovery_fraction is None:
+        heat_recovery_fraction = \
+            _hx.CounterCurrentHeatExchanger().compute()['epsilon']
+
+    def say(text=""):
+        if verbose:
+            print(text)
+
+    say("=" * 70)
+    say("  SYMBIOTIC FACTORY — MASTER FLOWSHEET (plain Python, not IDAES)")
+    say("  Mass & Energy Balance of the WEFC Loop")
+    say("=" * 70)
 
     sun  = SUNEvaporator(membrane_area_m2=2.0, ghi_W_m2=800.0)
     water = WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
     fire = FIREBiorefinery(htl_temp_C=300.0)
     terre = TERREPyrolyzer(pyro_temp_C=500.0)
 
-    # Execute the loop
+    # Execute the loop. The water recycle is a tear stream: solve it by
+    # iterating to a fixed point (it converges in a handful of passes because
+    # biomass production is CO2-limited, not water-limited, in this model).
     fw = sun.compute()
-    biomass, co2_ex, n_demand, p_demand = water.compute(fw)
-    hydrochar, n_recycled, p_recycled = fire.compute(biomass, co2_ex)
+    recycled_water = 0.0
+    for _ in range(25):
+        biomass, co2_ex, n_demand, p_demand = water.compute(fw, recycled_water)
+        hydrochar, n_recycled, p_recycled = fire.compute(biomass, co2_ex)
+        if abs(fire.water_recycled - recycled_water) < 1e-9:
+            break
+        recycled_water = fire.water_recycled
     biochar = terre.compute(hydrochar)
 
     # --- Mass Balance Check ---
-    print("\n  ── MASS FLOWS (kg/hr) ──")
+    say("\n  ── MASS FLOWS (kg/hr) ──")
     modules = [sun, water, fire, terre]
-    total_in = 0.0
-    total_out = 0.0
+    residuals = {}
     for m in modules:
-        m_in = sum(m.mass_in.values()) * 3600
-        m_out = sum(m.mass_out.values()) * 3600
-        total_in += m_in
-        total_out += m_out
-        print(f"\n  [{m.name}]")
+        m_in = sum(m.mass_in.values())
+        m_out = sum(m.mass_out.values())
+        residual = m_out - m_in
+        scale = max(m_in, m_out, 1e-12)
+        residuals[m.name] = residual / scale
+        say(f"\n  [{m.name}]")
         for k, v in m.mass_in.items():
-            print(f"    IN  {k:20s}: {v*3600:.4f} kg/hr")
+            say(f"    IN  {k:20s}: {v*3600:.4f} kg/hr")
         for k, v in m.mass_out.items():
-            print(f"    OUT {k:20s}: {v*3600:.4f} kg/hr")
+            say(f"    OUT {k:20s}: {v*3600:.4f} kg/hr")
+        for k, v in getattr(m, 'substreams', {}).items():
+            say(f"    ·   {k:20s}: {v*3600:.4f} kg/hr  (within aqueous_organics)")
+        verdict = "✅" if abs(residuals[m.name]) < 0.01 else "❌"
+        say(f"    {verdict} residual (out-in)  : {residual*3600:+.4f} kg/hr "
+            f"({residuals[m.name]*100:+.2f}%)")
+        note = getattr(m, 'balance_note', None)
+        if note and abs(residuals[m.name]) >= 0.01:
+            say(f"      note: {note}")
 
-    # --- Energy Balance ---
-    print("\n  ── ENERGY BALANCE (W) ──")
-    total_e_in = 0.0
-    total_e_out = 0.0
-    for m in modules:
-        total_e_in += m.energy_in_W
-        total_e_out += m.energy_out_W
-        print(f"  [{m.name:6s}] In: {m.energy_in_W:12.1f} W | Out: {m.energy_out_W:12.1f} W")
+    # --- Water closure ---
+    say("\n  ── WATER BALANCE ──")
+    say(f"    Demand (85% of wet biomass): {water.water_demand*3600:.2f} kg/hr")
+    say(f"    From SUN (fresh):            {fw*3600:.2f} kg/hr")
+    say(f"    From HTL (recycled, {WATER_RECYCLE_FRACTION*100:.0f}%):   "
+        f"{recycled_water*3600:.2f} kg/hr")
+    say(f"    Shortfall:                   {water.water_deficit*3600:.2f} kg/hr")
+    say(f"    Closure:                     {water.water_closure*100:.1f}% "
+        f"{'✅' if water.water_deficit <= 0 else '❌ NOT CLOSED'}")
+    if water.water_deficit > 0:
+        area_needed = sun.membrane_area * water.water_demand / fw * \
+            (1.0 - WATER_RECYCLE_FRACTION)
+        say(f"    → the ISSG membrane would need ~{area_needed:.1f} m² "
+            f"(it is {sun.membrane_area:.1f} m²) just to cover make-up")
 
-    eroi = total_e_out / total_e_in if total_e_in > 0 else 0
+    # --- Energy / EROI, from the shared definition ---
+    streams = _eroi.EnergyStreams(
+        biocrude_W=fire.biocrude_W,
+        ethanol_W=fire.ethanol_W,
+        syngas_W=terre.syngas_W,
+        pyrolysis_demand_W=terre.energy_in_W,
+        htl_thermal_demand_W=fire.energy_in_W,
+        parasitic_electrical_W=water.energy_in_W,
+        solar_incident_W=sun.energy_in_W,
+    )
+    result = _eroi.systemic_eroi(streams, heat_recovery_fraction)
+
+    say("\n  ── ENERGY BALANCE (W) ──")
+    say(_eroi.format_report(result, indent="    "))
 
     # --- Nutrient Recycling ---
     n_closure = n_recycled / n_demand * 100 if n_demand > 0 else 0
     p_closure = p_recycled / p_demand * 100 if p_demand > 0 else 0
 
-    print(f"\n  ── SUMMARY ──")
-    print(f"  Systemic EROI:         {eroi:.2f}")
-    print(f"  EROI Gate:             {'✅ PASS' if eroi > 3.5 else '❌ FAIL'}")
-    print(f"  N Recycling Closure:   {n_closure:.1f}%")
-    print(f"  P Recycling Closure:   {p_closure:.1f}%")
-    print(f"  Biochar Carbon Sink:   {biochar*3600:.4f} kg/hr")
-    print(f"  Bio-Crude Output:      {fire.mass_out['biocrude']*3600:.4f} kg/hr")
-    print(f"  Ethanol Output:        {fire.mass_out['ethanol']*3600:.4f} kg/hr")
-    print("=" * 70)
+    say("\n  ── SUMMARY ──")
+    say(f"  Systemic EROI:         {result['eroi']:.2f} "
+        f"(at {heat_recovery_fraction*100:.0f}% heat recovery)")
+    say(f"  EROI Gate:             "
+        f"{'✅ PASS' if result['passes_gate'] else '❌ FAIL'}")
+    needed = _eroi.recovery_needed_for_gate(streams)
+    if needed is None:
+        say(f"  → the gate is unreachable by heat recovery alone")
+    else:
+        say(f"  → the gate needs {needed*100:.1f}% heat recovery "
+            f"(the exchanger gives {heat_recovery_fraction*100:.0f}%)")
+    say(f"  N Recycling Closure:   {n_closure:.1f}%")
+    say(f"  P Recycling Closure:   {p_closure:.1f}%")
+    say(f"  Water Closure:         {water.water_closure*100:.1f}%")
+    say(f"  Biochar Carbon Sink:   {biochar*3600:.4f} kg/hr")
+    say(f"  Bio-Crude Output:      {fire.mass_out['biocrude']*3600:.4f} kg/hr")
+    say(f"  Ethanol Output:        {fire.mass_out['ethanol']*3600:.4f} kg/hr")
+    worst = max(abs(v) for v in residuals.values())
+    say(f"  Worst mass residual:   {worst*100:.2f}% "
+        f"{'✅' if worst < 0.01 else '❌ the balance does not close'}")
+    say("=" * 70)
 
-    return eroi
+    return result['eroi']
 
 
 if __name__ == '__main__':

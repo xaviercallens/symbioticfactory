@@ -2,25 +2,33 @@
 # ========================
 # Install with: pip install -r requirements.txt
 
-# --- Phase 1: Plant-Wide Optimization ---
+# --- Plant-wide optimization (really used) ---
 openmdao>=3.27.0          # NASA Glenn - Multidisciplinary Design Optimization
-idaes-pse>=2.2.0          # US DOE - Process Systems Engineering
-pyomo>=6.7.0              # Algebraic modeling (required by IDAES)
-
-# --- Phase 3: Chemical Kinetics ---
-cantera>=3.0.0            # Caltech/JPL - Chemical kinetics & thermodynamics
-
-# --- Phase 5: Biological Modeling ---
-cobra>=0.29.0             # COBRApy - Genome-Scale Metabolic Modeling
-
-# --- Phase 5: Photonic Simulation ---
-meep>=1.28.0              # MIT - FDTD Electromagnetic Simulation
-h5py>=3.10.0              # HDF5 interface for MEEP outputs
 
 # --- Utilities ---
 numpy>=1.26.0
-scipy>=1.12.0
 matplotlib>=3.8.0
-pandas>=2.1.0
-pyyaml>=6.0
-jinja2>=3.1.0             # For generating SIMULATION_REPORT.md
+
+# --- Tests ---
+pytest>=8.0.0
+
+# --- Optional, for verifying water_dielectric.py against the reference ---
+# iapws>=1.5.4            # IAPWS-95 / IAPWS-97: only needed by the
+#                         # cross-check test, which skips without it.
+
+# REMOVED, because nothing in this repository imports them. They were listed
+# as the engines behind the simulations; the scripts named after them are
+# hand-fitted algebraic correlations in numpy. Reinstate a line here only
+# together with code that actually calls it.
+#   cantera     - no module imports cantera; htl_subcritical.py and
+#                 pyrolysis_kinetics.py are temperature correlations
+#   cobra       - no module imports cobra; clostridium_flux.py and
+#                 chlorella_flux.py are hand-tuned curves, not FBAs
+#   idaes-pse   - no module imports idaes; idaes_master_flowsheet.py is
+#                 plain Python classes evaluated in sequence
+#   pyomo       - only an IDAES dependency
+#   meep, h5py  - the .ctl files are never executed by the twin or by CI
+#   pandas      - imported nowhere
+#   scipy       - only reached indirectly, through openmdao's optimizer
+#   pyyaml      - imported nowhere
+#   jinja2      - SIMULATION_REPORT.md is written by hand, not generated

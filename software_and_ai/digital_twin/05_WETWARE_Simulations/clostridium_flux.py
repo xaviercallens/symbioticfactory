@@ -1,10 +1,17 @@
 """
-Symbiotic Factory — COBRApy Clostridium Metabolic Flux Analysis
+Symbiotic Factory — Clostridium autoethanogenum pH selectivity
 Module: 05_WETWARE_Simulations / clostridium_flux.py
 License: GNU GPLv3
 
-Models the Wood-Ljungdahl pathway in Clostridium autoethanogenum,
-predicting CO→Ethanol/Butanol yields as a function of pH.
+Product selectivity of the Wood-Ljungdahl pathway in Clostridium
+autoethanogenum against pH.
+
+THIS IS NOT A FLUX BALANCE ANALYSIS AND DOES NOT USE COBRAPY. The
+selectivities come from two hand-tuned Gaussians in pH (see _ph_selectivity
+below), fitted to nothing. The CO stoichiometry per product is real; the pH
+response is an assumption. The published statement that FBA "confirms" the
+ESP32 setpoints of 5.8 and 6.4 is circular: those setpoints are where the
+Gaussians were centred.
 """
 
 import numpy as np
@@ -45,7 +52,7 @@ class WoodLjungdahlModel:
 
 def run_simulation():
     print("="*70)
-    print("  DIGITAL TWIN — Clostridium Metabolic FBA")
+    print("  DIGITAL TWIN — Clostridium pH selectivity (assumed curves, NOT an FBA)")
     print("="*70)
     for ph in [5.8, 6.4]:
         fba = WoodLjungdahlModel(ph=ph).flux_balance_analysis()
@@ -53,6 +60,8 @@ def run_simulation():
         for k, v in fba['selectivity'].items():
             print(f"    {k}: {v*100:.1f}%")
         print(f"    Carbon Eff: {fba['carbon_efficiency']*100:.1f}%")
+    print("  ⚠️  Selectivities are assumed, not derived: the Gaussians are")
+    print("      centred on the setpoints these results appear to validate.")
     print("="*70)
 
 if __name__ == '__main__':

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# OpenMDAO reports directories (created next to wherever the model is run)
+*_out/
+
+# OpenFOAM case output
+software_and_ai/digital_twin/02_WATER_Simulations/openfoam_setup/[0-9]*.[0-9]*/
+software_and_ai/digital_twin/02_WATER_Simulations/openfoam_setup/processor*/
+software_and_ai/digital_twin/02_WATER_Simulations/openfoam_setup/constant/polyMesh/
+software_and_ai/digital_twin/02_WATER_Simulations/openfoam_setup/constant/triSurface/
+
+# Code_Aster / Salome
+*.resu
+*.mess
+*.rmed

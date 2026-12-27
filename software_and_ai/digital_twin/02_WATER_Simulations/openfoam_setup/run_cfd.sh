@@ -2,6 +2,19 @@
 # =============================================================================
 # Symbiotic Factory — OpenFOAM WATER Module Mesh & Run Script
 # =============================================================================
+#
+#                        *** STUB — THIS CASE CANNOT RUN ***
+#
+# This directory holds only run_cfd.sh and system/controlDict. A runnable
+# OpenFOAM case also needs, at minimum:
+#   system/blockMeshDict, system/fvSchemes, system/fvSolution,
+#   system/snappyHexMeshDict, constant/ (phaseProperties, momentumTransport,
+#   g, thermophysicalProperties) and an initial time directory 0/ with the
+#   alpha, U and p_rgh fields.
+# None of those are committed, so blockMesh below fails immediately. No CFD
+# result in the documentation came from this case; the k_La mass-transfer
+# coefficient has never been computed here.
+# =============================================================================
 # Generates the 3D mesh from the helical stator STL and runs the CFD case.
 #
 # Prerequisites:
@@ -21,6 +34,11 @@ STATOR_STL="$CASE_DIR/constant/triSurface/helical_stator.stl"
 echo "============================================================"
 echo "  SYMBIOTIC FACTORY — OpenFOAM Cycloreactor CFD Pipeline"
 echo "============================================================"
+
+echo "STUB: this case is incomplete (see the header of this script)." >&2
+echo "      Missing at least: system/blockMeshDict, system/fvSchemes," >&2
+echo "      system/fvSolution, constant/* and the 0/ field directory." >&2
+exit 1
 
 # Step 1: Generate STL from OpenSCAD (if available)
 if command -v openscad &> /dev/null; then
