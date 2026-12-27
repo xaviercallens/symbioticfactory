@@ -47,6 +47,54 @@ jobs:
             software_and_ai/digital_twin/*.png
           retention-days: 30
 
+  firmware-logic:
+    runs-on: ubuntu-latest
+    name: "🔌 Firmware — Control Logic Unit Tests"
+
+    # The ESP32 firmware is not built here: PlatformIO and the Arduino-ESP32
+    # core are not installed, and nothing in this repository has been run on
+    # hardware. What IS testable is the control logic, which lives in
+    # src/control_logic.h with no Arduino header in it precisely so that it
+    # can be compiled and exercised on a workstation.
+    #
+    # The two guards below exist because those files arrive with the firmware
+    # branch. Until it merges, this job reports that there is nothing to run
+    # rather than failing on a missing path — and it starts testing the moment
+    # the files land, without a further change here.
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install pytest
+
+      - name: Compile and run the control-logic suite
+        run: |
+          cd software_and_ai/esp32_firmware
+          if [ ! -f test/test_control_logic.c ]; then
+            echo "::notice::test/test_control_logic.c is not on this branch yet; nothing to compile."
+            exit 0
+          fi
+          cc -std=c99 -Wall -Wextra -Werror -Isrc \
+             test/test_control_logic.c -lm -o /tmp/test_control_logic
+          /tmp/test_control_logic
+
+      - name: Firmware regression guards
+        run: |
+          if [ ! -f software_and_ai/esp32_firmware/tests/test_firmware.py ]; then
+            echo "::notice::esp32_firmware/tests is not on this branch yet; nothing to run."
+            exit 0
+          fi
+          pytest software_and_ai/esp32_firmware/tests -q
+
   design-gates:
     runs-on: ubuntu-latest
     name: "🚦 Design Gates — EROI / O:C / Heat Recovery"
