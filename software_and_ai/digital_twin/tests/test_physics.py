@@ -141,9 +141,12 @@ def test_htl_sweep_stays_in_the_liquid_region(htl, dielectric):
 # ---------------------------------------------------------------------------
 # Heat exchanger
 # ---------------------------------------------------------------------------
-def test_baseline_recovery_is_unchanged(hx):
+def test_baseline_recovery_from_computed_U(hx):
+    """Was 39.0% while U was asserted at 150 W/(m2.K); 25.2% now that U is
+    computed from Hausen / Table 8.2 and IAPWS-97 properties."""
     result = hx.CounterCurrentHeatExchanger().compute()
-    assert result['recovery_pct'] == pytest.approx(39.0, abs=0.1)
+    assert result['recovery_pct'] == pytest.approx(25.2, abs=0.1)
+    assert result['U_outer_W_m2K'] < 150.0
 
 
 def test_eight_metres_does_not_reach_the_target(hx):
@@ -153,12 +156,18 @@ def test_eight_metres_does_not_reach_the_target(hx):
 
 
 def test_the_sweep_now_finds_the_answer(hx):
-    """It used to stop at 10 m, never reach 85%, and print 'inf'."""
+    """It used to stop at 10 m, never reach 85%, and print 'inf'.
+
+    The length grew from ~15 m to ~28 m with the computed U. The sweep is kept
+    coarse on purpose: the fine answer is in
+    CounterCurrentHeatExchanger.length_for_recovery_detail, which also reports
+    that 85% falls inside the laminar/turbulent correlation step.
+    """
     lengths = [0.5 + i * 0.1 for i in range(400)]
     first = next(L for L in lengths
                  if hx.CounterCurrentHeatExchanger(tube_length=L)
                  .compute()['recovery_pct'] >= 85.0)
-    assert 13.0 < first < 17.0, f"85% first reached at {first:.1f} m"
+    assert 26.0 < first < 30.0, f"85% first reached at {first:.1f} m"
 
 
 # ---------------------------------------------------------------------------
@@ -258,8 +267,10 @@ def test_water_stream_is_actually_used(flowsheet):
 
 def test_full_flowsheet_closes_and_reports_eroi(flowsheet):
     eroi_value = flowsheet.run_master_flowsheet(verbose=False)
-    assert eroi_value == pytest.approx(3.75, abs=0.05)
-    # Measured at the exchanger's real 39% effectiveness, not at a target.
+    # 3.75 while the exchanger asserted U; 3.07 now that U is computed. This
+    # is below the 3.5 gate, which this change does not touch.
+    assert eroi_value == pytest.approx(3.07, abs=0.05)
+    # Measured at the exchanger's real 25% effectiveness, not at a target.
     assert flowsheet.run_master_flowsheet(heat_recovery_fraction=0.0,
                                           verbose=False) < eroi_value
 

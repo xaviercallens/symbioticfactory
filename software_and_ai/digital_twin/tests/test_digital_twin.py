@@ -119,17 +119,26 @@ def test_missing_phase_script_makes_main_exit_nonzero(orchestrator, tmp_path, mo
 def test_gate_check_measures_the_current_design_point(gates):
     measured = gates.measure()
     # Current design point -- see SIMULATION_REPORT.md.
-    assert measured['eroi'] == pytest.approx(3.75, abs=0.01)
+    # EROI fell from 3.75 to 3.07 and recovery from 39.0% to 25.2% when the
+    # exchanger stopped asserting U = 150 W/(m2.K) and started computing it
+    # from the geometry, the flow and IAPWS-97 properties. No threshold moved;
+    # the measurement did.
+    assert measured['eroi'] == pytest.approx(3.07, abs=0.01)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
-    assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
+    assert measured['recovery_pct'] == pytest.approx(25.2, abs=0.1)
 
 
-def test_two_of_the_three_gates_currently_fail(gates):
+def test_all_three_gates_currently_fail(gates):
+    """It used to be two of three. EROI joined them when the heat exchanger's
+    overall U stopped being an asserted constant: the flowsheet consumes the
+    recovered heat, so an optimistic U was propping up the energy return.
+    The EROI threshold is still 3.5 -- see
+    test_gate_thresholds_are_the_documented_ones."""
     evaluated = gates.evaluate(gates.measure())
     assert len(evaluated) == 3
     failed = [name for name, _value, passed in evaluated if not passed]
-    # EROI passes at 3.75; recalcitrance and thermal recovery do not.
-    assert len(failed) == 2, f"expected two failing gates, got {failed}"
+    assert len(failed) == 3, f"expected three failing gates, got {failed}"
+    assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
 
