@@ -42,10 +42,17 @@ def _load(relative_to_twin, name):
 
 _eroi = _load("00_Orchestrator/eroi.py", "sf_eroi")
 _hx = _load("04_FIRE_Simulations/heat_exchanger_model.py", "sf_heat_exchanger")
+_carbon = _load("00_Orchestrator/energy_carbon.py", "sf_energy_carbon")
 
 #: Fraction of the process water leaving HTL that is recovered and returned to
 #: the cycloreactor. An assumption, not a measurement.
 WATER_RECYCLE_FRACTION = 0.90
+
+#: Carbon intensity of the electricity the factory draws, gCO2e/kWh. The
+#: project sites itself in France, so this defaults to RTE's 2025 generation
+#: average. It is a SITING choice, not a physical constant: change it and the
+#: carbon verdict changes with it. See energy_carbon.py for the scenarios.
+GRID_INTENSITY_GCO2E_PER_KWH = _carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION']
 
 #: Molar masses used for the element balances.
 M_CO2 = 44.01
@@ -395,7 +402,56 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     say(f"  N Recycling Closure:   {n_closure:.1f}%")
     say(f"  P Recycling Closure:   {p_closure:.1f}%")
     say(f"  Water Closure:         {water.water_closure*100:.1f}%")
-    say(f"  Biochar Carbon Sink:   {biochar*3600:.4f} kg/hr")
+    say(f"  Biochar production:    {biochar*3600:.4f} kg/hr")
+
+    # --- Carbon: two currencies, never summed ---
+    # Carbon FIXED in biomass is a loan: the biocrude, the ethanol and the
+    # syngas are all burnt downstream, which returns it. Only the biochar is
+    # a removal, and only at its permanence fraction. See energy_carbon.py.
+    biomass_dry = biomass * (1.0 - ALGAE_COMPOSITION['moisture'])
+    currencies = _carbon.carbon_currencies(
+        biomass_dry_kg_s=biomass_dry,
+        biochar_kg_s=biochar,
+        grid_intensity_gCO2e_per_kWh=GRID_INTENSITY_GCO2E_PER_KWH)
+    say("\n  \u2500\u2500 CARBON (two currencies, NOT additive) \u2500\u2500")
+    say(f"    CO2 FIXED in biomass:      "
+        f"{currencies['co2_fixed_kg_hr']:+8.4f} kg/hr  (a loan: returned when "
+        f"the fuels burn)")
+    say(f"    CO2 SEQUESTERED in biochar:"
+        f"{currencies['co2_sequestered_kg_hr']:+8.4f} kg/hr  "
+        f"(gross {currencies['co2_sequestered_gross_kg_hr']:.4f} x "
+        f"{currencies['permanence_fraction']:.2f} permanence)")
+    say(f"    CO2 EMITTED by the LEDs:   "
+        f"{currencies['co2_emitted_kg_hr']:+8.4f} kg/hr  "
+        f"(grid at {currencies['grid_intensity_gCO2e_per_kWh']:.1f} "
+        f"gCO2e/kWh)")
+    say(f"    NET REMOVAL:               "
+        f"{currencies['net_removal_kg_hr']:+8.4f} kg/hr  "
+        f"{'\u2705 removal' if currencies['is_net_removal'] else '\u274c NET ADDITION'}")
+    say(f"    Sequestered / fixed:       "
+        f"{currencies['sequestered_over_fixed']*100:8.2f}%")
+    say(f"    note: {currencies['displacement_note']}")
+    say("\n  \u2500\u2500 PHOTOBIOREACTOR ELECTRICITY & CARBON (per kg dry) \u2500\u2500")
+    say(_carbon.format_report(indent="    "))
+
+    # --- Consistency: does the declared LED load deliver the photons? ---
+    # WATERCycloreactor declares 200 W of parasitic load (150 W pump + 50 W
+    # LEDs). The photon balance says what the lighting ALONE must draw to
+    # grow the biomass this flowsheet claims. The two disagree by more than
+    # three orders of magnitude, and the EROI above is computed from the
+    # 200 W figure, so it is an upper bound by that same factor. This is
+    # printed, not fixed: fixing it is a design change, not a reporting one.
+    required_W = (biomass_dry * 3600.0
+                  * _carbon.specific_electricity()['total_kWh_per_kg'] * 1000.0)
+    declared_W = water.energy_in_W
+    say("\n  \u2500\u2500 LIGHTING LOAD CONSISTENCY \u2500\u2500")
+    say(f"    Declared parasitic load:   {declared_W:12.1f} W "
+        f"(pump + LEDs, WATERCycloreactor)")
+    say(f"    Required by photon balance:{required_W:12.1f} W "
+        f"(for {biomass_dry*3600:.2f} kg/hr dry)")
+    if declared_W > 0:
+        say(f"    \u274c understated by:          {required_W/declared_W:12.0f}x "
+            f"\u2014 the EROI above is an upper bound by that factor")
     say(f"  Bio-Crude Output:      {fire.mass_out['biocrude']*3600:.4f} kg/hr")
     say(f"  Ethanol Output:        {fire.mass_out['ethanol']*3600:.4f} kg/hr")
     worst = max(abs(v) for v in residuals.values())

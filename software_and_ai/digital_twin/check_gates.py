@@ -4,17 +4,27 @@ Symbiotic Factory — Digital Twin Gate Check
 Module: check_gates.py
 License: GNU GPLv3
 
-Evaluates the three design gates the project claims to enforce, straight from
+Evaluates the four design gates the project claims to enforce, straight from
 the simulation code, and exits non-zero if any of them is not met.
 
     Gate 1  Systemic EROI            > 3.5   (idaes_master_flowsheet.py)
     Gate 2  Biochar O:C ratio        < 0.2   (pyrolysis_kinetics.py, at the
                                               flowsheet's design temperature)
     Gate 3  HX thermal recovery      > 85%   (heat_exchanger_model.py, baseline)
+    Gate 4  Net operational CO2       < 0     (energy_carbon.py, on the grid
+                                               the flowsheet is sited on)
 
-This is deliberately a hard gate. As of this commit the design point does NOT
-meet any of the three, so this script fails -- that is the honest state of the
-design, not a bug in the script. See SIMULATION_REPORT.md.
+Gate 4 was added with the energy/carbon module. It does NOT relax gates 1-3;
+it reports one more thing the design has to be true about, and it is red too:
+on RTE's 19.6 gCO2e/kWh the LED photobioreactor emits 1.21 kg of CO2e for
+every 1 kg it fixes.
+
+This is deliberately a hard gate. As of this commit the design point meets ONE
+of the four (EROI, and only because the parasitic electrical load it is built
+on is understated by three orders of magnitude -- see the LIGHTING LOAD
+CONSISTENCY block in idaes_master_flowsheet.py), so this script fails. That is
+the honest state of the design, not a bug in the script. See
+SIMULATION_REPORT.md.
 
 Usage: python check_gates.py
 """
@@ -30,6 +40,12 @@ TWIN_DIR = Path(__file__).parent
 EROI_MIN = 3.5
 OC_RATIO_MAX = 0.2
 RECOVERY_MIN_PCT = 85.0
+
+#: Gate 4: the net operational CO2 balance per kg of dry biomass must be
+#: NEGATIVE, i.e. the reactor must fix more than its electricity emits. Zero
+#: is the only defensible threshold: a "carbon-negative biorefinery" that is
+#: a net emitter is not a weaker version of the claim, it is the opposite.
+NET_CO2_MAX_KG_PER_KG = 0.0
 
 #: The pyrolysis temperature the master flowsheet actually operates at
 #: (TERREPyrolyzer(pyro_temp_C=500.0)).
@@ -47,6 +63,7 @@ def _load(relative_path, name):
 def measure():
     """Return the measured value of each gated quantity."""
     flowsheet = _load("00_Orchestrator/idaes_master_flowsheet.py", "flowsheet")
+    carbon = _load("00_Orchestrator/energy_carbon.py", "energy_carbon")
     pyrolysis = _load("03_TERRE_Simulations/pyrolysis_kinetics.py", "pyrolysis")
     heat_exchanger = _load("04_FIRE_Simulations/heat_exchanger_model.py", "hx")
 
@@ -57,10 +74,18 @@ def measure():
     oc_ratio = pyrolysis.oc_ratio(DESIGN_PYROLYSIS_TEMP_C, 1.0)
     recovery_pct = heat_exchanger.CounterCurrentHeatExchanger().compute()['recovery_pct']
 
+    # Measured on the grid the flowsheet declares it is sited on, so the gate
+    # cannot be passed by quietly assuming a cleaner one.
+    grid_intensity = flowsheet.GRID_INTENSITY_GCO2E_PER_KWH
+    balance = carbon.carbon_balance(grid_intensity)
+
     return {
         'eroi': float(eroi),
         'oc_ratio': float(oc_ratio),
         'recovery_pct': float(recovery_pct),
+        'net_co2_kg_per_kg': float(balance['net_co2_kg_per_kg']),
+        'grid_intensity_gCO2e_per_kWh': float(grid_intensity),
+        'break_even_gCO2e_per_kWh': float(balance['break_even_gCO2e_per_kWh']),
     }
 
 
@@ -76,6 +101,9 @@ def evaluate(measured):
         ("HX thermal recovery > 85% (baseline)",
          f"{measured['recovery_pct']:.1f}%",
          measured['recovery_pct'] > RECOVERY_MIN_PCT),
+        (f"Net CO2 < 0 at {measured['grid_intensity_gCO2e_per_kWh']:.1f} g/kWh",
+         f"{measured['net_co2_kg_per_kg']:+.2f}",
+         measured['net_co2_kg_per_kg'] < NET_CO2_MAX_KG_PER_KG),
     ]
 
 
@@ -88,6 +116,12 @@ def main():
     print("=" * 70)
     for name, value, passed in gates:
         print(f"  {'✅ PASS' if passed else '❌ FAIL'}  {name:<42s} {value:>8s}")
+    print("=" * 70)
+
+    print(f"  Gate 4 units: kg CO2e net per kg dry biomass, positive = "
+          f"emitter. Break-even")
+    print(f"  grid intensity is {measured['break_even_gCO2e_per_kWh']:.1f} "
+          f"gCO2e/kWh; no national grid is below it.")
     print("=" * 70)
 
     failures = [name for name, _value, passed in gates if not passed]

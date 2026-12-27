@@ -9,7 +9,7 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
   * a failing simulation phase makes the orchestrator fail, loudly;
   * an unknown --module value is an error, not an empty success;
   * check_gates.py measures the design point and fails while the gates are
-    not met.
+    not met (four of them since energy_carbon.py landed).
 
 Several assertions below deliberately pin the measured design point (EROI
 3.75, O:C 0.247, 39% recovery). Two of those three are BAD. When the physics
@@ -124,14 +124,22 @@ def test_gate_check_measures_the_current_design_point(gates):
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_two_of_the_three_gates_currently_fail(gates):
+def test_three_of_the_four_gates_currently_fail(gates):
+    """A fourth gate (net operational CO2) was added with energy_carbon.py.
+
+    It does not relax gates 1-3: their thresholds are unchanged, their
+    verdicts are unchanged, and the new one is red too. See
+    tests/test_energy_carbon.py for the carbon gate itself.
+    """
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 3
+    assert len(evaluated) == 4
     failed = [name for name, _value, passed in evaluated if not passed]
-    # EROI passes at 3.75; recalcitrance and thermal recovery do not.
-    assert len(failed) == 2, f"expected two failing gates, got {failed}"
+    # EROI passes at 3.75; recalcitrance, thermal recovery and the carbon
+    # balance do not.
+    assert len(failed) == 3, f"expected three failing gates, got {failed}"
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
+    assert any('Net CO2' in name for name in failed)
 
 
 def test_gate_check_main_exits_nonzero_while_gates_fail(gates):
@@ -142,6 +150,7 @@ def test_gate_thresholds_are_the_documented_ones(gates):
     assert gates.EROI_MIN == 3.5
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
+    assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
 
 
 # ---------------------------------------------------------------------------

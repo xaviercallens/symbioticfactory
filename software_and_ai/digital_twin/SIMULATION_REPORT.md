@@ -1,7 +1,9 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
 **Generated:** 2026-02-22, physics corrected 2026-12-27  
-**Status:** ❌ **The design still fails three of its four gates.** The numbers
+**Status:** ❌ **The design fails three of the four gates `check_gates.py`
+measures** (O:C recalcitrance, heat recovery, and — new — the net carbon
+balance). The numbers
 below were re-measured after the physics corrections; executing is not
 validating, so read [Known defects](#known-defects) before using any figure.
 Reproduce with `python check_gates.py` (exits 1) and
@@ -277,5 +279,63 @@ corrections:
   validate. No CFD, FEA, FBA or chemical-kinetics engine runs anywhere in this
   repository.
 
-Two of four gates fail and the models behind the two that pass are uncalibrated.
+* The **net carbon balance fails**: on RTE's 19.6 gCO2e/kWh the LED
+  photobioreactor emits 2.21 kg CO2e to fix 1.83 kg, a net **source** of
+  +0.38 kg per kg of dry biomass (1.21x). See below.
+
+Three of the four gates fail, and the model behind the one that passes is
+built on a parasitic load that is understated by a factor of ~3800.
 Nothing here is a basis for building hardware.
+
+---
+
+## Electricity and carbon of the LED photobioreactor
+
+`00_Orchestrator/energy_carbon.py`, new in this change, computes the
+reactor's electricity from three separate parameters — luminaire photon
+efficacy (3.2 µmol/J at the fixture), biomass yield on light (1.0 g dry
+biomass per mol PAR photons) and an auxiliary load factor (×1.3) — instead of
+one lumped efficiency, and takes **grid carbon intensity as an input**.
+
+| Grid (gCO₂e/kWh) | Emitted (kg/kg dry) | Fixed | Net | Verdict |
+|---|---|---|---|---|
+| 19.6 — FR generation, RTE 2025 | 2.21 | 1.83 | **+0.38** | net SOURCE (1.21×) |
+| 29.0 — FR life-cycle, RTE 2025 | 3.27 | 1.83 | **+1.44** | net SOURCE (1.79×) |
+| 210 — EU-27, Ember 2025 | 23.70 | 1.83 | **+21.87** | net SOURCE (12.95×) |
+
+* Specific electricity: **86.8 kWh/kg** for light alone, **112.8 kWh/kg** with
+  auxiliaries — within 10% (9.9%) of the **102.71 kWh/kg** published for a
+  light-guiding PBR LCA.
+* **Break-even grid intensity: 16.2 gCO₂e/kWh.** No national grid we are aware of is below it,
+  and neither is dedicated utility PV at ~41 gCO₂e/kWh life-cycle. *Improving
+  the grid cannot fix this.*
+* It is not a wall, though: the reactor may draw up to **93.4 kWh/kg** on the
+  French grid and still be a sink — a **17% cut** in specific electricity. At
+  both physical ceilings (4.5 µmol/J, 1.8 g/mol, lighting only) it draws
+  34.3 kWh/kg, break-even rises to 53.3 gCO₂e/kWh, and it *is* a sink in
+  France and on PV — but still a heavy source on the EU average.
+
+### Two carbon currencies, never summed
+
+The flowsheet now reports them apart, because adding them is the standard way
+a biorefinery overstates its climate benefit:
+
+* **FIXED** — CO₂ pulled into biomass. A loan: the biocrude, ethanol and
+  syngas are all burnt downstream, which returns it. 12.46 kg/hr.
+* **SEQUESTERED** — carbon locked in biochar, at a conservative 0.5 hundred-year
+  permanence (the design fails its own O:C recalcitrance target, so the
+  low IPCC tier is the only defensible one). 0.32 kg/hr, **2.5% of fixed**.
+* **EMITTED** by the lighting: 15.06 kg/hr. Net removal **−14.75 kg/hr**.
+
+Bottled industrial CO₂ fed to the reactor is a **displacement** of an emission
+that was already going to happen, not a removal.
+
+### Consequence for EROI
+
+`WATERCycloreactor` declares a 200 W parasitic load (150 W pump + 50 W LEDs).
+The photon balance says the lighting alone needs **768 kW** to grow the
+6.81 kg/hr of dry biomass the flowsheet claims — understated by **~3842×**.
+The EROI of 3.75 is computed from the 200 W figure, so it is an upper bound by
+that factor. This change **prints** the discrepancy (see the LIGHTING LOAD
+CONSISTENCY block) rather than silently re-deriving EROI, because fixing it is
+a design decision, not a reporting one.
