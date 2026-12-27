@@ -1,6 +1,12 @@
 # 🔥 Ag/WO₃ Photocatalytic Coupling and CO Fermentation
 **Replacement version of the protocol — Module IV (FIRE)**
 
+> **Reviewed and corrected by Claude on 27 December 2026, at Xavier Callens's
+> request. The home-build assembly protocol is withdrawn** — see §1 for the
+> reasoning and §5 for what remains feasible. The scientific content of the
+> previous version is kept, with the yield figures corrected against the
+> Wood–Ljungdahl stoichiometric ceilings (§2).
+
 > [!CAUTION]
 > **The home-build assembly protocol is withdrawn.** The scientific content is
 > kept and corrected. The reasons are in §1, which is at the top of this file
