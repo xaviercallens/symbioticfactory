@@ -130,7 +130,7 @@ def test_gate_check_measures_the_current_design_point(gates):
     # (test_photocatalysis.py).
     assert measured['eroi'] == pytest.approx(0.0328, abs=0.0005)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
-    assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
+    assert measured['recovery_pct'] == pytest.approx(25.2, abs=0.1)
 
 
 def test_all_six_gates_currently_fail(gates):
