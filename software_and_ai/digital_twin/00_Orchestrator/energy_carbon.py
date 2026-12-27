@@ -129,6 +129,15 @@ from dataclasses import dataclass
 #: a units error.
 PHOTON_EFFICACY_CEILING_UMOL_PER_J = 4.5
 
+#: The THERMODYNAMIC ceiling at 660 nm, umol/J: a 660 nm photon carries
+#: hc/lambda = 3.01e-19 J, so one joule buys 5.52 umol of them at a wall-plug
+#: efficiency of 1. Nothing can exceed this at that wavelength, ever. The
+#: practical ceiling above is lower because no fixture converts all its
+#: electricity to photons; the band between them (4.5-5.52) is physically
+#: allowed and not buildable today, and the sensitivity sweep marks points
+#: there as unbuildable rather than pretending they are unreachable.
+PHOTON_EFFICACY_PHYSICAL_CEILING_UMOL_PER_J = 5.52
+
 #: Theoretical maximum biomass yield on red light, g dry biomass per mol PAR
 #: photons. Above this you are claiming fewer than 8 photons per fixed CO2.
 YIELD_ON_LIGHT_CEILING_G_PER_MOL = 1.8
@@ -410,6 +419,161 @@ def carbon_currencies(biomass_dry_kg_s, biochar_kg_s,
     }
 
 
+# =============================================================================
+# Sensitivity of the carbon balance to the lighting chain
+# =============================================================================
+# REPORTED, NOT APPLIED. Nothing below changes a default. The point is to say
+# which combinations of the three lighting parameters would flip the sign, at
+# each grid, so that an engineering target can be argued about -- not to pick
+# the combination that makes the balance look best.
+
+def _sweep_point(photon_efficacy, yield_on_light, auxiliary_factor):
+    """Build a parameter set for the sweep, allowing the unbuildable band.
+
+    LightingParameters refuses anything above the PRACTICAL ceiling, which is
+    right for ordinary use but wrong for a sensitivity study: the band from
+    4.5 to 5.52 umol/J is physically allowed and merely unbuilt, and a sweep
+    that cannot enter it cannot say whether the gap is reachable in
+    principle. Points there are returned flagged `buildable: False`.
+
+    Raises for anything above the THERMODYNAMIC ceiling, which no study may
+    enter.
+    """
+    if photon_efficacy > PHOTON_EFFICACY_PHYSICAL_CEILING_UMOL_PER_J:
+        raise ValueError(
+            f"photon efficacy {photon_efficacy} umol/J exceeds the "
+            f"thermodynamic ceiling of "
+            f"{PHOTON_EFFICACY_PHYSICAL_CEILING_UMOL_PER_J} umol/J at 660 nm "
+            "(wall-plug efficiency 1). No sweep may enter that region.")
+    if yield_on_light > YIELD_ON_LIGHT_CEILING_G_PER_MOL:
+        raise ValueError(
+            f"yield on light {yield_on_light} g/mol exceeds the theoretical "
+            f"maximum of {YIELD_ON_LIGHT_CEILING_G_PER_MOL} g/mol.")
+
+    buildable = photon_efficacy <= PHOTON_EFFICACY_CEILING_UMOL_PER_J
+    params = LightingParameters.__new__(LightingParameters)
+    params.photon_efficacy_umol_per_J = float(photon_efficacy)
+    params.yield_on_light_g_per_mol = float(yield_on_light)
+    params.auxiliary_load_factor = float(auxiliary_factor)
+    return params, buildable
+
+
+def sensitivity_sweep(photon_efficacies=None, yields_on_light=None,
+                      auxiliary_factors=None):
+    """Sweep the lighting chain and report where the balance turns negative.
+
+    Args:
+        photon_efficacies: umol/J values to try. Default spans the current
+            fixture (3.2) to the thermodynamic ceiling (5.52).
+        yields_on_light: g/mol values, up to the 1.8 theoretical maximum.
+        auxiliary_factors: multiples of the lighting load, 1.0 upwards.
+
+    Returns:
+        list of dicts, one per combination, each with the three parameters,
+        the specific electricity, whether the point is buildable today, and
+        per-grid verdicts. Nothing is applied anywhere.
+    """
+    if photon_efficacies is None:
+        photon_efficacies = [3.2, 3.8, 4.5, 5.52]
+    if yields_on_light is None:
+        yields_on_light = [1.0, 1.3, 1.8]
+    if auxiliary_factors is None:
+        auxiliary_factors = [1.0, 1.15, 1.3]
+
+    rows = []
+    for efficacy in photon_efficacies:
+        for yield_g in yields_on_light:
+            for aux in auxiliary_factors:
+                params, buildable = _sweep_point(efficacy, yield_g, aux)
+                electricity = specific_electricity(params)
+                grids = {}
+                for name, intensity in GRID_SCENARIOS.items():
+                    balance = carbon_balance(intensity, params)
+                    grids[name] = {
+                        'net_co2_kg_per_kg': balance['net_co2_kg_per_kg'],
+                        'is_net_sink': balance['is_net_sink'],
+                    }
+                rows.append({
+                    'photon_efficacy_umol_per_J': efficacy,
+                    'yield_on_light_g_per_mol': yield_g,
+                    'auxiliary_load_factor': aux,
+                    'total_kWh_per_kg': electricity['total_kWh_per_kg'],
+                    'break_even_gCO2e_per_kWh':
+                        break_even_grid_intensity(params),
+                    'buildable_today': buildable,
+                    'grids': grids,
+                    'sinks_on': [name for name, g in grids.items()
+                                 if g['is_net_sink']],
+                })
+    return rows
+
+
+def combinations_that_flip(grid_name, rows=None, buildable_only=True):
+    """Sweep rows that make the balance negative on `grid_name`.
+
+    Args:
+        grid_name: a key of GRID_SCENARIOS.
+        rows: output of sensitivity_sweep(); computed if omitted.
+        buildable_only: drop points above the practical fixture ceiling.
+    """
+    if grid_name not in GRID_SCENARIOS:
+        raise ValueError(f"grid_name must be one of {sorted(GRID_SCENARIOS)}, "
+                         f"got {grid_name!r}")
+    rows = sensitivity_sweep() if rows is None else rows
+    return [r for r in rows
+            if grid_name in r['sinks_on']
+            and (r['buildable_today'] or not buildable_only)]
+
+
+def format_sensitivity_report(indent="  "):
+    """Human-readable sweep: what it would take, per grid."""
+    rows = sensitivity_sweep()
+    drawn = specific_electricity()['total_kWh_per_kg']
+
+    lines = [
+        f"{indent}Reported, NOT applied: no default below is changed.",
+        f"{indent}Ceilings respected: "
+        f"{PHOTON_EFFICACY_PHYSICAL_CEILING_UMOL_PER_J} umol/J at 660 nm "
+        f"(thermodynamic),",
+        f"{indent}  {PHOTON_EFFICACY_CEILING_UMOL_PER_J} umol/J "
+        f"(buildable today), "
+        f"{YIELD_ON_LIGHT_CEILING_G_PER_MOL} g/mol on light.",
+        "",
+    ]
+    for name, intensity in GRID_SCENARIOS.items():
+        allowed = max_electricity_for_sink(intensity)
+        flipping = combinations_that_flip(name, rows)
+        total = [r for r in rows if r['buildable_today']]
+        lines.append(
+            f"{indent}{name} ({intensity:.1f} gCO2e/kWh): allows "
+            f"{allowed:.1f} kWh/kg against {drawn:.1f} drawn")
+        if allowed < drawn:
+            lines.append(
+                f"{indent}  -> needs a "
+                f"{(1.0 - allowed / drawn) * 100:.0f}% cut in specific "
+                f"electricity")
+        lines.append(
+            f"{indent}  -> {len(flipping)} of {len(total)} buildable "
+            f"combinations flip the sign")
+        if flipping:
+            best = min(flipping, key=lambda r: r['total_kWh_per_kg'])
+            cheapest = min(flipping,
+                           key=lambda r: (r['photon_efficacy_umol_per_J'],
+                                          r['yield_on_light_g_per_mol'],
+                                          r['auxiliary_load_factor']))
+            lines.append(
+                f"{indent}     least demanding: "
+                f"{cheapest['photon_efficacy_umol_per_J']} umol/J, "
+                f"{cheapest['yield_on_light_g_per_mol']} g/mol, x"
+                f"{cheapest['auxiliary_load_factor']} "
+                f"({cheapest['total_kWh_per_kg']:.1f} kWh/kg)")
+            lines.append(
+                f"{indent}     lowest draw:     "
+                f"{best['total_kWh_per_kg']:.1f} kWh/kg")
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
 def format_report(params=None, indent="  "):
     """Human-readable electricity and carbon block."""
     params = params or LightingParameters()
@@ -488,6 +652,12 @@ def run_simulation():
     print("  cleaner-grid argument. Improving the grid cannot fix this; "
           "improving the")
     print("  reactor can.")
+    print()
+    print()
+    print("  " + "\u2500" * 74)
+    print("  SENSITIVITY OF THE SIGN TO THE LIGHTING CHAIN")
+    print("  " + "\u2500" * 74)
+    print(format_sensitivity_report(indent="  "))
     print()
     print("  This is an OPERATIONAL balance: embodied carbon of the reactor, "
           "the LEDs,")

@@ -515,3 +515,110 @@ def test_run_simulation_returns_the_french_net_balance(carbon):
         net = carbon.run_simulation()
     assert net == pytest.approx(0.38, abs=0.02)
     assert net > 0.0, "the headline number must keep its sign"
+
+
+# ---------------------------------------------------------------------------
+# Sensitivity of the sign to the lighting chain (reported, never applied)
+# ---------------------------------------------------------------------------
+def test_the_sweep_changes_no_default(carbon):
+    """A sensitivity study that moves the defaults is not a study."""
+    before = carbon.specific_electricity()['total_kWh_per_kg']
+    carbon.sensitivity_sweep()
+    carbon.format_sensitivity_report()
+    after = carbon.specific_electricity()['total_kWh_per_kg']
+    assert before == after
+    assert carbon.LightingParameters().photon_efficacy_umol_per_J == 3.2
+    assert carbon.LightingParameters().yield_on_light_g_per_mol == 1.0
+    assert carbon.LightingParameters().auxiliary_load_factor == 1.3
+
+
+def test_the_thermodynamic_ceiling_is_the_660nm_photon(carbon):
+    """hc/lambda at 660 nm = 3.01e-19 J, so 1 J buys 5.52 umol at WPE 1."""
+    assert carbon.PHOTON_EFFICACY_PHYSICAL_CEILING_UMOL_PER_J == 5.52
+    h, c, lam = 6.62607015e-34, 2.99792458e8, 660e-9
+    joules_per_photon = h * c / lam
+    umol_per_joule = 1e6 / (joules_per_photon * 6.02214076e23)
+    assert umol_per_joule == pytest.approx(5.52, abs=0.02)
+
+
+def test_the_sweep_may_not_enter_the_thermodynamic_region(carbon):
+    with pytest.raises(ValueError, match="thermodynamic ceiling"):
+        carbon._sweep_point(5.53, 1.0, 1.3)
+    with pytest.raises(ValueError, match="theoretical maximum"):
+        carbon._sweep_point(3.2, 1.81, 1.3)
+
+
+def test_the_unbuildable_band_is_flagged_not_hidden(carbon):
+    """4.5-5.52 umol/J is physically allowed and not buildable today."""
+    _params, buildable = carbon._sweep_point(5.52, 1.0, 1.3)
+    assert buildable is False
+    _params, buildable = carbon._sweep_point(4.5, 1.0, 1.3)
+    assert buildable is True
+
+    rows = carbon.sensitivity_sweep()
+    assert any(r['buildable_today'] is False for r in rows)
+    assert any(r['buildable_today'] is True for r in rows)
+
+
+def test_the_headline_french_figures_are_reproduced(carbon):
+    """93.4 kWh/kg allowed against 112.8 drawn: a 17% cut."""
+    grid = carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION']
+    allowed = carbon.max_electricity_for_sink(grid)
+    drawn = carbon.specific_electricity()['total_kWh_per_kg']
+    assert allowed == pytest.approx(93.4, abs=0.5)
+    assert drawn == pytest.approx(112.8, abs=0.5)
+    assert (1.0 - allowed / drawn) == pytest.approx(0.17, abs=0.01)
+
+
+def test_the_physical_ceiling_draw_is_34_3_kwh_per_kg(carbon):
+    params, buildable = carbon._sweep_point(
+        carbon.PHOTON_EFFICACY_CEILING_UMOL_PER_J,
+        carbon.YIELD_ON_LIGHT_CEILING_G_PER_MOL, 1.0)
+    assert buildable is True
+    assert carbon.specific_electricity(params)['total_kWh_per_kg'] == \
+        pytest.approx(34.3, abs=0.5)
+
+
+def test_some_buildable_combinations_flip_the_french_grid(carbon):
+    flipping = carbon.combinations_that_flip('FR_RTE_2025_PRODUCTION')
+    assert flipping, "the French grid must be reachable by better lighting"
+    for row in flipping:
+        assert row['buildable_today'] is True
+        assert row['grids']['FR_RTE_2025_PRODUCTION']['is_net_sink'] is True
+        assert row['total_kWh_per_kg'] <= carbon.max_electricity_for_sink(
+            carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION']) + 1e-9
+
+
+def test_no_buildable_combination_flips_the_european_average(carbon):
+    """The conclusion that matters: 210 gCO2e/kWh is out of reach.
+
+    Not one of the 27 buildable points in the sweep turns the balance
+    negative on the EU average -- it needs a 92% cut. On that grid the
+    lighting chain is not the lever; the grid is, and this factory does not
+    control it.
+    """
+    assert carbon.combinations_that_flip('EU_EMBER_2025') == []
+    grid = carbon.GRID_SCENARIOS['EU_EMBER_2025']
+    allowed = carbon.max_electricity_for_sink(grid)
+    drawn = carbon.specific_electricity()['total_kWh_per_kg']
+    assert allowed == pytest.approx(8.7, abs=0.3)
+    assert (1.0 - allowed / drawn) > 0.9
+
+
+def test_even_the_unbuildable_band_cannot_save_the_european_average(carbon):
+    """Including 5.52 umol/J points changes nothing on the EU grid."""
+    assert carbon.combinations_that_flip('EU_EMBER_2025',
+                                         buildable_only=False) == []
+
+
+def test_combinations_that_flip_refuses_an_unknown_grid(carbon):
+    with pytest.raises(ValueError, match="grid_name must be one of"):
+        carbon.combinations_that_flip('MARS')
+
+
+def test_the_report_states_the_cut_each_grid_needs(carbon):
+    report = carbon.format_sensitivity_report()
+    assert "NOT applied" in report
+    assert "17% cut" in report
+    assert "92% cut" in report
+    assert "0 of 27 buildable combinations flip the sign" in report
