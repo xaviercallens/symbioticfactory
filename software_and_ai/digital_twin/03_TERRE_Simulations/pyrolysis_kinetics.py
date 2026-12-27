@@ -23,6 +23,17 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from pathlib import Path as _Path
+
+#: The twin's directory, so the chart lands beside the other reports whatever
+#: the working directory happens to be. It used to be a bare relative path,
+#: which meant the chart was written wherever the caller stood: correct when
+#: run from the twin directory, into the REPOSITORY ROOT when the test suite
+#: imported the module from there. That is why the committed charts drifted
+#: out of date -- regenerating them only worked if you happened to be in the
+#: right directory -- and why an untracked copy kept appearing at the root.
+_REPORT_DIR = _Path(__file__).resolve().parent.parent
+
 
 
 # =============================================================================
@@ -335,15 +346,31 @@ def run_pyrolysis_simulation():
                  fontsize=14, fontweight='bold')
     
     # Plot 1: O:C Ratio
-    axes[0, 0].plot(temps, oc_ratios, 'k-', linewidth=2)
+    # The curve and the MEASURED algal anchors, together. Plotting the curve
+    # alone is what made this panel read as "run the kiln at 554 C and the
+    # sequestration threshold is cleared" -- a claim that belongs to
+    # lignocellulosic biochar, not to the hydrochar this kiln is fed.
+    axes[0, 0].plot(temps, oc_ratios, 'k-', linewidth=2,
+                    label='Fitted curve — LIGNOCELLULOSIC')
+    measured_T = sorted(t for t in ALGAL_CHAR_MEASURED if isinstance(t, float))
+    axes[0, 0].plot(measured_T,
+                    [ALGAL_CHAR_MEASURED[t]['oc'] for t in measured_T],
+                    'o-', color='tab:orange', linewidth=2, markersize=7,
+                    label='MEASURED algal char (Amrullah 2022)')
     axes[0, 0].axhline(y=0.2, color='r', linestyle='--', alpha=0.7,
-                        label='O:C = 0.2 (1000yr threshold)')
+                        label='O:C = 0.2 (gate threshold)')
     axes[0, 0].axvline(x=min_temp_for_pac, color='g', linestyle=':', alpha=0.7,
-                        label=f'Min T = {min_temp_for_pac:.0f}°C')
+                        label=f'Curve reaches it at {min_temp_for_pac:.0f}°C')
+    axes[0, 0].annotate(
+        'Measured trend reaches 0.2\nonly near 1400 °C — off this axis',
+        xy=(measured_T[-1], ALGAL_CHAR_MEASURED[measured_T[-1]]['oc']),
+        xytext=(0.44, 0.60), textcoords='axes fraction', fontsize=8,
+        color='tab:orange',
+        arrowprops=dict(arrowstyle='->', color='tab:orange', alpha=0.7))
     axes[0, 0].set_xlabel('Pyrolysis Temperature (°C)')
     axes[0, 0].set_ylabel('O:C Atomic Ratio')
-    axes[0, 0].set_title('Biochar Recalcitrance vs. Temperature')
-    axes[0, 0].legend()
+    axes[0, 0].set_title('Biochar Recalcitrance — curve vs. measurement')
+    axes[0, 0].legend(fontsize=8)
     axes[0, 0].grid(True, alpha=0.3)
     
     # Plot 2: Syngas Composition
@@ -376,7 +403,7 @@ def run_pyrolysis_simulation():
     axes[1, 1].grid(True, alpha=0.3)
     
     plt.tight_layout()
-    plt.savefig('pyrolysis_kinetics_report.png', dpi=150)
+    plt.savefig(_REPORT_DIR / 'pyrolysis_kinetics_report.png', dpi=150)
     print(f"\n  📊 Report saved to: pyrolysis_kinetics_report.png")
     
     return min_temp_for_pac

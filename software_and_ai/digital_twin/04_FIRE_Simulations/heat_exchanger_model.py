@@ -21,6 +21,17 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from pathlib import Path as _Path
+
+#: The twin's directory, so the chart lands beside the other reports whatever
+#: the working directory happens to be. It used to be a bare relative path,
+#: which meant the chart was written wherever the caller stood: correct when
+#: run from the twin directory, into the REPOSITORY ROOT when the test suite
+#: imported the module from there. That is why the committed charts drifted
+#: out of date -- regenerating them only worked if you happened to be in the
+#: right directory -- and why an untracked copy kept appearing at the root.
+_REPORT_DIR = _Path(__file__).resolve().parent.parent
+
 
 
 # =============================================================================
@@ -183,10 +194,26 @@ def run_simulation():
     if target_idx is not None:
         axes[0].axvline(x=min_length, color='b', linestyle=':', alpha=0.7,
                         label=f'Min L = {min_length:.1f} m')
+    # Where the design ACTUALLY sits. Without this the panel shows a curve
+    # crossing the 85% target and reads as though the target were met; the
+    # design gate reports 39% because the specified exchanger is 2 m long,
+    # not 14.8 m. Both facts belong on the same axes.
+    design = CounterCurrentHeatExchanger()
+    design_recovery = design.compute()['recovery_pct']
+    axes[0].plot([design.L], [design_recovery], 'o', color='darkred',
+                 markersize=9, zorder=5,
+                 label=f'DESIGN as specified: {design.L:.0f} m, '
+                       f'{design_recovery:.0f}%')
+    axes[0].annotate(f'gate fails here\n({design_recovery:.0f}% vs 85%)',
+                     xy=(design.L, design_recovery),
+                     xytext=(0.18, 0.42), textcoords='axes fraction',
+                     fontsize=8, color='darkred',
+                     arrowprops=dict(arrowstyle='->', color='darkred',
+                                     alpha=0.7))
     axes[0].set_xlabel('Tube Length (m)')
     axes[0].set_ylabel('Thermal Recovery (%)')
     axes[0].set_title('Recovery vs. Tube Length')
-    axes[0].legend()
+    axes[0].legend(fontsize=8)
     axes[0].grid(True, alpha=0.3)
 
     axes[1].plot(u_values, recoveries_u, 'm-', linewidth=2)
@@ -198,7 +225,7 @@ def run_simulation():
     axes[1].grid(True, alpha=0.3)
 
     plt.tight_layout()
-    plt.savefig('heat_exchanger_report.png', dpi=150)
+    plt.savefig(_REPORT_DIR / 'heat_exchanger_report.png', dpi=150)
     print(f"\n  📊 Report saved to: heat_exchanger_report.png")
 
     return result
