@@ -385,7 +385,9 @@ def test_the_lighting_load_is_derived_from_the_photon_budget(flowsheet,
                   * carbon.specific_electricity()['total_kWh_per_kg'] * 1000.0)
 
     assert water.energy_in_W == pytest.approx(expected_W, rel=1e-9)
-    assert water.energy_in_W == pytest.approx(768418.5, rel=1e-3)
+    # 768,418 W at the old 0.70 fixation efficiency; 713,532 W at CUE 0.65,
+    # because less CO2 fixed means less biomass to light.
+    assert water.energy_in_W == pytest.approx(713531.5, rel=1e-3)
     assert water.energy_in_W > 1000.0 * flowsheet.LEGACY_ASSERTED_PARASITIC_W
     assert water.specific_electricity_kWh_per_kg == pytest.approx(
         carbon.specific_electricity()['total_kWh_per_kg'])
@@ -400,21 +402,21 @@ def test_the_old_asserted_load_is_kept_only_for_reporting(flowsheet):
 
 
 def test_eroi_collapsed_and_the_gate_was_not_relaxed(flowsheet, carbon):
-    """EROI 3.75 -> 0.0375 because energy IN went up ~100x.
+    """EROI 3.75 -> 0.0352 because energy IN went up ~100x.
 
     The lighting term was understated ~3842x; EROI is not short by 3842x
     because the HTL thermal demand, not the parasitic load, used to dominate
     energy IN. Both figures are pinned so neither can be quietly restated.
     """
     eroi = flowsheet.run_master_flowsheet(verbose=False)
-    assert eroi == pytest.approx(0.0375, abs=0.0005)
+    assert eroi == pytest.approx(0.0352, abs=0.0005)
     assert eroi < 3.5, "the EROI gate must report red"
 
     water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
     water.compute(1.0, 1.0)
     understatement = water.energy_in_W / flowsheet.LEGACY_ASSERTED_PARASITIC_W
-    assert understatement == pytest.approx(3842.0, rel=0.01)
-    assert 3.75 / eroi == pytest.approx(100.0, rel=0.02)
+    assert understatement == pytest.approx(3568.0, rel=0.01)
+    assert 3.75 / eroi == pytest.approx(107.0, rel=0.02)
 
 
 def test_the_eroi_gate_is_unreachable_by_heat_recovery_alone(flowsheet):

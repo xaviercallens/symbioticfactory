@@ -12,7 +12,7 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
     not met (four of them since energy_carbon.py landed).
 
 Several assertions below deliberately pin the measured design point (EROI
-0.0375, O:C 0.247, 39% recovery). ALL of them are BAD. When the physics
+0.0352, O:C 0.247, 39% recovery). ALL of them are BAD. When the physics
 changes these tests are expected to fail -- update them together with the
 model, and never by loosening the gate.
 
@@ -22,7 +22,7 @@ applied no heat recovery. The physics fixes replaced it with a single
 defensible definition (00_Orchestrator/eroi.py), which gave 3.75 and passed.
 That 3.75 then turned out to rest on a 200 W parasitic load that could not
 deliver the photons the biomass needs: with the load derived from the photon
-budget, EROI is 0.0375 and the gate fails. Four of four gates now fail.
+budget, EROI is 0.0352 and the gate fails. Four of four gates now fail.
 
 Run: pytest software_and_ai/digital_twin/tests
 """
@@ -123,7 +123,7 @@ def test_gate_check_measures_the_current_design_point(gates):
     # Current design point -- see SIMULATION_REPORT.md.
     # EROI was 3.75 and passing until the lighting load was derived from the
     # photon budget instead of asserted at 200 W. See test_energy_carbon.py.
-    assert measured['eroi'] == pytest.approx(0.0375, abs=0.0005)
+    assert measured['eroi'] == pytest.approx(0.0352, abs=0.0005)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 

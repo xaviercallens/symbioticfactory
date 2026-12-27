@@ -43,6 +43,7 @@ def _load(relative_to_twin, name):
 _eroi = _load("00_Orchestrator/eroi.py", "sf_eroi")
 _hx = _load("04_FIRE_Simulations/heat_exchanger_model.py", "sf_heat_exchanger")
 _carbon = _load("00_Orchestrator/energy_carbon.py", "sf_energy_carbon")
+_kla = _load("02_WATER_Simulations/kla_correlation.py", "sf_kla")
 
 #: Fraction of the process water leaving HTL that is recovered and returned to
 #: the cycloreactor. An assumption, not a measurement.
@@ -141,13 +142,61 @@ class WATERCycloreactor(UnitBlock):
     #:                    sized. It exists to make the comparison explicit.
     LIGHT_SOURCES = ('LED_ELECTRIC', 'SOLAR_DAYLIGHT')
 
+    #: Carbon utilization efficiency: the fraction of INJECTED CO2 that ends
+    #: up in biomass. The rest outgasses from the culture surface before an
+    #: alga ever reaches it, and the flowsheet used to lose it silently.
+    #:
+    #: Measured values, all well below 1:
+    #:   51 +/- 27 %  membrane carbonation, outdoor raceway at pH 8.0
+    #:   78 +/- 55 %  the same at pH 8.5 -- about 3x a conventional sparger
+    #:                (Algal Research, 2020)
+    #:   27.86 +/- 0.63 %  CO2 nanobubbles (Li et al., Water Research
+    #:                288:124714, 2026, doi:10.1016/j.watres.2025.124714)
+    #:   ~40 % of inorganic carbon utilization is lost to rising pH alone,
+    #:                in a modelling study
+    #:
+    #: 0.65 is the default: the midpoint of the membrane-carbonation band,
+    #: which is the technology this design specifies. The plausible range is
+    #: 0.5-0.8 and CUE_RANGE records it.
+    CUE_DEFAULT = 0.65
+    CUE_RANGE = (0.5, 0.8)
+
     def __init__(self, volume_m3=0.1, co2_rate_kg_s=0.005,
-                 light_source='LED_ELECTRIC', lighting_params=None):
+                 light_source='LED_ELECTRIC', lighting_params=None,
+                 kla_regime='NANOBUBBLE', gas_flow_m3_s=2.1e-5,
+                 cross_section_m2=0.01, carbon_utilization_efficiency=None):
         super().__init__("WATER")
         self.volume = volume_m3
         self.co2_rate = co2_rate_kg_s
-        self.kla = 0.05  # 1/s
-        self.fixation_eff = 0.70
+        # WAS `self.kla = 0.05  # 1/s`, i.e. 180 /h: above every measured
+        # photobioreactor value, above the coalescence plateau and above the
+        # 150 /h design envelope -- and constant in gas flow, so injecting
+        # ten times more CO2 changed nothing. kLa is now in 1/h and comes
+        # from kla_correlation.py at the sparger's operating point.
+        self.kla_regime = kla_regime
+        self.kla_result = _kla.kla_per_hour(
+            _kla.superficial_gas_velocity(gas_flow_m3_s, cross_section_m2),
+            regime=kla_regime)
+        #: Volumetric mass transfer coefficient, 1/h. NEVER 1/s.
+        self.kla_per_hour = _kla.assert_kla_is_per_hour(
+            self.kla_result['kla_per_hour'])
+
+        # WAS `self.fixation_eff = 0.70`, an efficiency with no source. It is
+        # now the carbon utilization efficiency, with measurements behind it
+        # and an explicit outgassing stream for the complement.
+        cue = (self.CUE_DEFAULT if carbon_utilization_efficiency is None
+               else float(carbon_utilization_efficiency))
+        low, high = self.CUE_RANGE
+        if not 0.0 < cue <= 1.0:
+            raise ValueError(
+                f"carbon_utilization_efficiency must be in (0, 1], got {cue}")
+        self.cue = cue
+        #: True when the chosen CUE sits outside the measured 0.5-0.8 band.
+        #: Reported, not refused: a defensible reason to leave the band is
+        #: possible, but it should be visible in the output.
+        self.cue_outside_measured_range = not (low <= cue <= high)
+        #: Kept as an alias so nothing downstream silently reads a stale name.
+        self.fixation_eff = cue
         if light_source not in self.LIGHT_SOURCES:
             raise ValueError(
                 f"light_source must be one of {self.LIGHT_SOURCES}, got "
@@ -158,8 +207,24 @@ class WATERCycloreactor(UnitBlock):
         self.lighting_params = lighting_params or _carbon.LightingParameters()
 
     def compute(self, freshwater_rate_kg_s, recycled_water_kg_s=0.0):
-        co2_fixed = self.co2_rate * self.fixation_eff
-        co2_exhaust = self.co2_rate - co2_fixed
+        # Injected CO2 splits three ways, and all three are now tracked:
+        #   fixed      -> into biomass
+        #   outgassed  -> lost from the culture surface, never reaching an
+        #                 alga. This is the stream the flowsheet used to
+        #                 drop: it sets the CO2 cylinder consumption and it
+        #                 belongs in the site carbon balance.
+        #   exhaust    -> leaves with the gas phase, to the FIRE Z-scheme
+        co2_fixed = self.co2_rate * self.cue
+        co2_unfixed = self.co2_rate - co2_fixed
+        #: Of the CO2 that is not fixed, the share that escapes to the
+        #: atmosphere rather than being carried to the next unit. A modelling
+        #: study attributes ~40% of the loss of inorganic carbon utilization
+        #: to rising pH alone, so the bulk of the unfixed fraction outgasses.
+        self.outgassing_share_of_unfixed = 0.60
+        co2_outgassed = co2_unfixed * self.outgassing_share_of_unfixed
+        co2_exhaust = co2_unfixed - co2_outgassed
+        self.co2_outgassed = co2_outgassed
+        self.co2_fixed = co2_fixed
 
         # Biomass from a CARBON balance, not from a made-up ratio.
         # The previous line was `biomass_dry = co2_fixed * 1.8`, i.e. 1.8 kg of
@@ -211,6 +276,7 @@ class WATERCycloreactor(UnitBlock):
             'wet_biomass': biomass_wet,
             'CO2_exhaust': co2_exhaust,
             'O2_released': o2_released,
+            'CO2_outgassed': co2_outgassed,
             'surplus_water': max(0.0, self.water_available - self.water_demand),
         }
         #: Why this block still does not close exactly: nitrogen and
@@ -382,6 +448,7 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
             break
         recycled_water = fire.water_recycled
     biochar = terre.compute(hydrochar)
+    biomass_dry = biomass * (1.0 - ALGAE_COMPOSITION['moisture'])
 
     # --- Mass Balance Check ---
     say("\n  ── MASS FLOWS (kg/hr) ──")
@@ -461,11 +528,45 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     # Carbon FIXED in biomass is a loan: the biocrude, the ethanol and the
     # syngas are all burnt downstream, which returns it. Only the biochar is
     # a removal, and only at its permanence fraction. See energy_carbon.py.
-    biomass_dry = biomass * (1.0 - ALGAE_COMPOSITION['moisture'])
     currencies = _carbon.carbon_currencies(
         biomass_dry_kg_s=biomass_dry,
         biochar_kg_s=biochar,
         grid_intensity_gCO2e_per_kWh=GRID_INTENSITY_GCO2E_PER_KWH)
+    # --- CO2 budget: where the injected gas actually goes ---
+    say("\n  \u2500\u2500 CO2 BUDGET (injected gas, three destinations) \u2500\u2500")
+    say(f"    Carbon utilization eff.:   {water.cue * 100:8.1f} %  "
+        f"(measured band {water.CUE_RANGE[0]*100:.0f}-"
+        f"{water.CUE_RANGE[1]*100:.0f} %)")
+    if water.cue_outside_measured_range:
+        say("    \u26a0\ufe0f  CUE is OUTSIDE the measured band")
+    say(f"    CO2 injected:              "
+        f"{water.co2_rate * 3600:8.4f} kg/hr  (the cylinder)")
+    say(f"    \u2192 fixed into biomass:      "
+        f"{water.co2_fixed * 3600:8.4f} kg/hr  ({water.cue * 100:.0f}%)")
+    say(f"    \u2192 outgassed to air:        "
+        f"{water.co2_outgassed * 3600:8.4f} kg/hr  "
+        f"({water.co2_outgassed / water.co2_rate * 100:.0f}%, lost before "
+        f"any alga reaches it)")
+    say(f"    \u2192 exhaust to FIRE:         "
+        f"{water.mass_out['CO2_exhaust'] * 3600:8.4f} kg/hr  "
+        f"({water.mass_out['CO2_exhaust'] / water.co2_rate * 100:.0f}%)")
+    cylinder_per_kg = water.co2_rate / biomass_dry if biomass_dry > 0 else 0.0
+    say(f"    Cylinder CO2 per kg dry:   {cylinder_per_kg:8.2f} kg/kg  "
+        f"(stoichiometry alone needs "
+        f"{_carbon.CO2_FIXED_PER_KG_DRY_BIOMASS:.2f})")
+
+    say("\n  \u2500\u2500 CO2 MASS TRANSFER \u2500\u2500")
+    say(f"    Sparger regime:            {water.kla_regime:>12s}")
+    say(f"    kLa:                       {water.kla_per_hour:12.2f} /h  "
+        f"({'at the coalescence plateau' if water.kla_result['is_saturated'] else 'below the plateau'})")
+    say(f"    Previously ASSERTED:       "
+        f"{_kla.LEGACY_ASSERTED_KLA_PER_SECOND} /s = "
+        f"{_kla.LEGACY_ASSERTED_KLA_PER_SECOND * 3600:.0f} /h "
+        f"\u2014 above the {_kla.KLA_CAP_PER_HOUR:.0f} /h envelope")
+    if not water.kla_result['is_calibrated']:
+        say("    \u274c kLa is NOT CALIBRATED on this reactor "
+            "(VALIDATION_DATASET.md, point 1)")
+
     say("\n  \u2500\u2500 CARBON (two currencies, NOT additive) \u2500\u2500")
     say(f"    CO2 FIXED in biomass:      "
         f"{currencies['co2_fixed_kg_hr']:+8.4f} kg/hr  (a loan: returned when "
