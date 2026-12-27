@@ -274,12 +274,36 @@ def test_the_exhaust_co2_now_passes_through_unconverted(flowsheet):
         fire.mass_in['CO2_exhaust'], rel=1e-12)
 
 
-def test_eroi_falls_and_the_gate_flips(flowsheet):
-    """The ethanol stream was carrying the EROI gate on this base.
+def test_eroi_falls_further_though_the_gate_was_already_red(flowsheet):
+    """Honest about what this change does and does not do.
 
-    3.75 -> 3.28 from this change alone, against a 3.5 threshold. The
-    threshold is NOT moved.
+    Off `main` as it stood before the lighting load was derived from the
+    photon budget, removing this stream took EROI from 3.75 to 3.28 and
+    flipped the gate by itself. That is no longer the claim: the gate is
+    already red at 0.0352, so this change does not flip it. It lowers it
+    again, to 0.0328, because the ethanol stream was 1,684 W of the
+    factory's 25,329 W of exported energy -- 6.6% of it, gone, since the
+    stream was converted from "30% of exhaust CO2" and no catalyst
+    inventory exists to produce any.
+
+    The threshold is NOT moved.
     """
     eroi = flowsheet.run_master_flowsheet(verbose=False)
     assert eroi < 3.5
-    assert eroi == pytest.approx(3.28, abs=0.02)
+    assert eroi == pytest.approx(0.0328, abs=0.0005)
+
+
+def test_this_change_removes_six_percent_of_the_exported_energy(flowsheet):
+    """Small in relative terms, and the module should not oversell it.
+
+    What makes it worth a commit is not the size of the drop but that the
+    stream had no source and the wrong dimensions -- and, in the MDO, that
+    it was large enough to make the optimizer suppress algal growth.
+    """
+    fire = flowsheet.FIREBiorefinery()
+    fire.compute(45.3958 / 3600.0, 5.4 / 3600.0)
+    assert fire.ethanol_W == 0.0
+
+    with_catalyst = flowsheet.FIREBiorefinery(photocatalyst_mass_kg=400.0)
+    with_catalyst.compute(45.3958 / 3600.0, 5.4 / 3600.0)
+    assert with_catalyst.ethanol_W > 0.0
