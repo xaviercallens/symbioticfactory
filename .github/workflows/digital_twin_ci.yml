@@ -1,13 +1,15 @@
 name: Digital Twin CI — EROI Gate
 
+# NOTE: the gate job below is expected to FAIL on the current design point
+# (EROI 2.04, O:C 0.247 at 500 °C, 39% heat recovery). That is the honest
+# state of the design, not a broken pipeline. See SIMULATION_REPORT.md.
+
 on:
+  push:
+    branches:
+      - '**'
   pull_request:
-    paths:
-      - '01_SUN_Desalination/hardware/**'
-      - '02_WATER_Cycloreactor/hardware/**'
-      - '03_TERRE_Biochar/hardware/**'
-      - '04_FIRE_Biorefinery/hardware/**'
-      - 'software_and_ai/digital_twin/**'
+  workflow_dispatch:
 
 jobs:
   digital-twin-validation:
@@ -26,32 +28,15 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install numpy scipy matplotlib pandas
+          pip install numpy scipy matplotlib pandas openmdao pytest
 
-      - name: Run HTL Thermodynamics (Cantera)
+      - name: Regression tests
+        run: pytest software_and_ai/digital_twin/tests -q
+
+      - name: Run the full digital twin (fails if any phase fails)
         run: |
           cd software_and_ai/digital_twin
-          python 04_FIRE_Simulations/htl_subcritical.py
-
-      - name: Run Pyrolysis Kinetics (TERRE)
-        run: |
-          cd software_and_ai/digital_twin
-          python 03_TERRE_Simulations/pyrolysis_kinetics.py
-
-      - name: Run Clostridium Metabolic FBA
-        run: |
-          cd software_and_ai/digital_twin
-          python 05_WETWARE_Simulations/clostridium_flux.py
-
-      - name: Run Chlorella Photosynthetic FBA
-        run: |
-          cd software_and_ai/digital_twin
-          python 05_WETWARE_Simulations/chlorella_flux.py
-
-      - name: Run IDAES Mass & Energy Balance
-        run: |
-          cd software_and_ai/digital_twin
-          python 00_Orchestrator/idaes_master_flowsheet.py
+          python run_digital_twin.py --module ALL
 
       - name: Upload simulation artifacts
         if: always()
@@ -61,3 +46,27 @@ jobs:
           path: |
             software_and_ai/digital_twin/*.png
           retention-days: 30
+
+  design-gates:
+    runs-on: ubuntu-latest
+    name: "🚦 Design Gates — EROI / O:C / Heat Recovery"
+    needs: digital-twin-validation
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install numpy scipy matplotlib pandas
+
+      - name: Enforce the design gates
+        run: |
+          cd software_and_ai/digital_twin
+          python check_gates.py
