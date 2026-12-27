@@ -21,31 +21,28 @@ WHY TWO NUMBERS SURVIVE ONE DEFINITION
 --------------------------------------
 Sharing a definition does not make two models agree. As measured today:
 
-    idaes_master_flowsheet.py   EROI 0.0328   lighting load DERIVED from the
-                                              photon budget
-    factory_mdo_model.py        EROI 3.41     lighting load still ASSERTED at
-                                              50 W, plus a 150 W pump
+    idaes_master_flowsheet.py   EROI 0.0328   design point AS SPECIFIED
+    factory_mdo_model.py        EROI 0.0372   optimizer's own optimum
 
-A factor of 104 apart, and the first reason is NOT the interesting one people
-reach for. It is that THE MDO WAS NEVER CORRECTED.
+Within 13% of each other, and that remaining gap is the HONEST one: the
+flowsheet evaluates the setpoints as written, the MDO moves them to find an
+optimum, and those are different questions. A gap of this size is what two
+models answering different questions about the same factory should look like.
+
+It was 104x until the MDO's parasitic load was derived. Until then:
 
     factory_mdo_model.py:313    self.add_input('pump_power', val=150.0)
     factory_mdo_model.py:315    self.add_input('led_power', val=50.0)
 
-That is the same 200 W the flowsheet carried until the photon budget showed it
-needs ~713 kW to grow the biomass the model claims. The correction landed in
-WATERCycloreactor only. So the MDO's 3.41 rests on a figure this project has
-already established cannot deliver the photons, and until its parasitic load
-is derived too, the two numbers are NOT measuring comparable factories.
-``MDO_PARASITIC_IS_STILL_ASSERTED`` records that, and compare_models() refuses
-to present the gap as a meaningful comparison while it is True.
+the same 200 W the flowsheet carried, corrected in WATERCycloreactor only.
+The MDO's lighting load is now derived from biomass_rate, and it reports
+807 kW. ``MDO_PARASITIC_IS_STILL_ASSERTED`` is now False; the pump's 150 W is
+still declared, because pumping is not set by the photon budget.
 
-There is a SECOND reason, which is the one that would remain afterwards: the
-two models are evaluated in different places. The flowsheet evaluates the
-setpoints as written; the MDO moves them to find an optimum, and that optimum
-sits on two of its three bounds (htl_temp at its lower, pyrolysis_temp at its
-upper), which the MDO itself flags in its own output as not readable as a
-design. Even a corrected MDO would answer a different question.
+The MDO's optimum still sits on two of its three bounds (htl_temp and
+pyrolysis_temp, both upper), which the MDO flags in its own output as not
+readable as a design. Correcting the load moved WHICH bounds bind; it did not
+make the optimizer trustworthy.
 
 WHAT CHANGED WHEN THE CO STREAM WAS SIZED
 -----------------------------------------
@@ -121,32 +118,31 @@ GATED_EROI_SOURCE = 'FLOWSHEET_DESIGN_POINT'
 #:     python 00_Orchestrator/idaes_master_flowsheet.py
 #:     python 00_Orchestrator/factory_mdo_model.py   (needs openmdao)
 MEASURED_FLOWSHEET_EROI = 0.0328
-MEASURED_MDO_EROI = 3.41
+MEASURED_MDO_EROI = 0.0372
 
-#: TRUE while factory_mdo_model.py still declares its parasitic load instead
-#: of deriving it from the photon budget: 150 W of pumping and 50 W of LEDs,
-#: the same 200 W the flowsheet carried until it was corrected. While this is
-#: True the two EROIs are not measuring comparable factories, and the gap
-#: between them is mostly this. Fixing it is its own change, with its own
-#: tests, exactly as the flowsheet's correction was; it is not smuggled into a
-#: commit about labelling which figure the gate uses.
-MDO_PARASITIC_IS_STILL_ASSERTED = True
+#: FALSE since factory_mdo_model.py began deriving its lighting load from
+#: biomass_rate. It declared 50 W of LEDs where the photon budget needs about
+#: 807 kW -- the same error the flowsheet carried, corrected there one release
+#: earlier and missed here. While it was True the two EROIs were 104x apart
+#: and were not measuring comparable factories.
+MDO_PARASITIC_IS_STILL_ASSERTED = False
 
-#: What the MDO declares, in watts, and what the photon budget implies for the
-#: flowsheet's biomass. Four orders of magnitude apart.
+#: What the MDO USED to declare, and what each model now derives. Kept so the
+#: size of the correction stays legible after the fact.
 MDO_ASSERTED_PARASITIC_W = 200.0
 FLOWSHEET_DERIVED_PARASITIC_W = 713531.5
+MDO_DERIVED_LIGHTING_W = 806801.1
 
 #: Setpoints at which each figure is obtained. The second reason they differ.
 FLOWSHEET_SETPOINTS = {'htl_temp_C': 300.0, 'pyrolysis_temp_C': 500.0,
                        'led_frequency_Hz': 25.0}
-MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 250.0, 'pyrolysis_temp_C': 600.0,
-                         'led_frequency_Hz': 74.2}
+MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 350.0, 'pyrolysis_temp_C': 600.0,
+                         'led_frequency_Hz': 25.0}
 
 #: Design variables the MDO leaves pinned against a bound at its optimum.
-#: Two of three, which is why that optimum is not a design. Which two moved
-#: when the CO stream was sized: led_frequency came off its bound and
-#: pyrolysis_temp went onto one.
+#: Two of three, which is why that optimum is not a design. Still two after
+#: the parasitic load was derived -- htl_temp moved from its LOWER bound to
+#: its UPPER one, which changes the recommendation without making it readable.
 MDO_BOUNDARY_VARIABLES = ('htl_temp', 'pyrolysis_temp')
 
 
@@ -286,7 +282,7 @@ def compare_models(flowsheet_eroi, mdo_eroi=None):
         'mdo_passes': None,
         'models_are_comparable': not MDO_PARASITIC_IS_STILL_ASSERTED,
         'incomparable_because': (
-            "factory_mdo_model.py still declares a 200 W parasitic load "
+            "factory_mdo_model.py declares a 200 W parasitic load "
             "(150 W pump + 50 W LEDs) where the flowsheet derives "
             f"{FLOWSHEET_DERIVED_PARASITIC_W/1000.0:,.0f} kW from the photon "
             "budget. Most of the gap is that, not physics."
@@ -367,8 +363,8 @@ def run_simulation():
     print(f"  Flowsheet setpoints: {FLOWSHEET_SETPOINTS}")
     print(f"  MDO optimum:         {MDO_OPTIMAL_SETPOINTS}")
     print(f"  Pinned at a bound:   {', '.join(MDO_BOUNDARY_VARIABLES)}")
-    print(f"  MDO parasitic load:  {MDO_ASSERTED_PARASITIC_W:,.0f} W "
-          f"(DECLARED, never corrected)")
+    print(f"  MDO lighting load:   {MDO_DERIVED_LIGHTING_W:,.0f} W "
+          f"(derived; was {MDO_ASSERTED_PARASITIC_W:,.0f} W declared)")
     print(f"  Flowsheet's:         {FLOWSHEET_DERIVED_PARASITIC_W:,.0f} W "
           f"(derived from the photon budget)")
     print("=" * 70)

@@ -40,6 +40,27 @@ def _load_twin(relative_to_twin, name):
 
 _eroi = _load_sibling('eroi.py', 'sf_eroi')
 _photo = _load_sibling('photocatalysis.py', 'sf_photocatalysis')
+_carbon = _load_sibling('energy_carbon.py', 'sf_energy_carbon')
+
+#: What this model DECLARED as its lighting load until the photon budget
+#: was applied to it. Kept so a test can pin that it is no longer used.
+#: The flowsheet's equivalent 200 W was corrected one release earlier;
+#: this model was missed, and reported EROI 3.41 on the strength of it.
+LEGACY_ASSERTED_LED_W = 50.0
+LEGACY_ASSERTED_PUMP_W = 150.0
+
+#: Order of magnitude of the objective, used to scale it for the optimizer.
+#: Not a target and not a threshold: only a reference magnitude. If the
+#: model's EROI moves by orders of magnitude again, this should follow it.
+OBJECTIVE_REFERENCE_EROI = 0.0322
+
+#: What the UNSCALED driver stopped at, and what the scaled one reaches.
+#: Kept so a test can pin that the scaling is load-bearing, not decoration.
+UNSCALED_DRIVER_STOPS_AT_EROI = 0.032206
+SCALED_DRIVER_REACHES_EROI = 0.037198
+
+#: Dry fraction of the wet biomass stream (the rest is water).
+DRY_FRACTION_OF_WET_BIOMASS = 0.15
 
 #: Photocatalyst inventory for the Ag/WO3 step, kg, and its measured
 #: activity in umol CO per gram per hour. None means NOT SPECIFIED,
@@ -309,14 +330,27 @@ class EROICalculator(om.ExplicitComponent):
                         desc='Economizer effectiveness, 0..1. Pass what the '
                              'heat exchanger actually achieves.')
 
-        # Parasitic electrical loads
-        self.add_input('pump_power', val=150.0, units='W',
-                        desc='Recirculation pump for WATER module')
-        self.add_input('led_power', val=50.0, units='W',
-                        desc='WS2812B LED strips for flashing-light effect')
+        # Parasitic electrical loads.
+        #
+        # The LED load is NO LONGER an input. It was declared at 50 W, which
+        # is what a WS2812B strip draws, not what the photon budget of the
+        # biomass this model grows requires -- and because EROI is this
+        # model's objective, a lighting load four orders of magnitude too
+        # small was being handed straight to the optimizer. It is now derived
+        # from biomass_rate, so it scales with the design variable that
+        # drives it, which an input could never do.
+        self.add_input('biomass_rate', val=0.0, units='kg/s',
+                        desc='Wet biomass from WATER; the lighting load is '
+                             'derived from its dry fraction')
+        self.add_input('pump_power', val=LEGACY_ASSERTED_PUMP_W, units='W',
+                        desc='Recirculation pump for WATER module. Still '
+                             'declared: pumping is not set by the photon '
+                             'budget, and no measurement of it exists here.')
 
-        # Output
+        # Outputs
         self.add_output('eroi', val=0.0, desc='Systemic EROI')
+        self.add_output('lighting_power', val=0.0, units='W',
+                        desc='Derived from the photon budget, not declared')
 
         self.declare_partials('*', '*', method='fd')
 
@@ -324,13 +358,22 @@ class EROICalculator(om.ExplicitComponent):
         def scalar(name):
             return float(np.asarray(inputs[name]).reshape(-1)[0])
 
+        # Lighting load from the photon budget, as the flowsheet does it:
+        # mol PAR per kg dry biomass -> J via the luminaire's efficacy -> W at
+        # this biomass rate. energy_carbon.py owns the three parameters.
+        dry_biomass_kg_s = scalar('biomass_rate') * DRY_FRACTION_OF_WET_BIOMASS
+        specific_kWh_per_kg = _carbon.specific_electricity(
+            _carbon.LightingParameters())['total_kWh_per_kg']
+        lighting_W = dry_biomass_kg_s * 3600.0 * specific_kWh_per_kg * 1000.0
+        outputs['lighting_power'] = lighting_W
+
         streams = _eroi.EnergyStreams(
             biocrude_W=scalar('biocrude_rate') * scalar('biocrude_hhv'),
             ethanol_W=scalar('ethanol_rate') * ETHANOL_HHV_J_KG,
             syngas_W=scalar('syngas_energy'),
             pyrolysis_demand_W=scalar('pyrolysis_energy_required'),
             htl_thermal_demand_W=scalar('htl_energy_required'),
-            parasitic_electrical_W=scalar('pump_power') + scalar('led_power'),
+            parasitic_electrical_W=scalar('pump_power') + lighting_W,
         )
         recovery = float(np.clip(scalar('heat_recovery_fraction'), 0.0, 1.0))
         result = _eroi.systemic_eroi(streams, recovery)
@@ -379,20 +422,37 @@ def build_and_run(heat_recovery_fraction=None):
                          promotes_inputs=['biocrude_rate', 'biocrude_hhv', 'ethanol_rate',
                                           'syngas_energy', 'htl_energy_required',
                                           'pyrolysis_energy_required',
-                                          'heat_recovery_fraction'],
-                         promotes_outputs=['eroi'])
+                                          'heat_recovery_fraction',
+                                          'biomass_rate'],
+                         promotes_outputs=['eroi', 'lighting_power'])
 
     # --- Design Variables (What the optimizer can tweak) ---
     # 'membrane_area' is NOT a design variable: freshwater_rate is unused
     # downstream, so it has zero derivative on the objective and the optimizer
     # would report a meaningless "optimum". Closing the water loop in this
     # model (as idaes_master_flowsheet.py now does) is the prerequisite.
-    model.add_design_var('led_frequency', lower=5.0, upper=100.0)
-    model.add_design_var('htl_temp', lower=523.15, upper=623.15)  # 250°C - 350°C
-    model.add_design_var('pyrolysis_temp', lower=673.15, upper=873.15)  # 400°C - 600°C
+    # ref= puts each variable near 1 for the optimizer. This is NOT cosmetic.
+    # The design variables are kelvin (~573, ~773) and the objective is now
+    # ~0.032 rather than ~3.4, because the lighting load is derived above. At
+    # that scale SLSQP's finite-difference step on a 573 K variable changes it
+    # by about one part in 1e9, which is below the model's own numerical
+    # noise, so the gradient it sees is meaningless and it declares success
+    # without moving. Measured: unscaled it stops at EROI 0.032206 and reports
+    # "converged: yes"; scaled it reaches 0.037198, 15.5% better, at
+    # htl_temp 350 C. The unscaled run was reporting a NON-OPTIMUM as an
+    # optimum. See test_mdo_derived_parasitic.py.
+    model.add_design_var('led_frequency', lower=5.0, upper=100.0, ref=25.0)
+    model.add_design_var('htl_temp', lower=523.15, upper=623.15,
+                         ref=573.15)  # 250C - 350C
+    model.add_design_var('pyrolysis_temp', lower=673.15, upper=873.15,
+                         ref=773.15)  # 400C - 600C
 
     # --- Objective: Maximize EROI ---
-    model.add_objective('eroi', scaler=-1.0)  # Negative scaler for maximization
+    # A NEGATIVE ref both maximizes and scales; ref and scaler are mutually
+    # exclusive in OpenMDAO, so this replaces scaler=-1.0 rather than
+    # joining it. The magnitude is the EROI this model actually reports,
+    # so the optimizer sees an objective near 1.
+    model.add_objective('eroi', ref=-OBJECTIVE_REFERENCE_EROI)
 
     # --- Constraints ---
     model.add_constraint('oc_ratio', upper=0.2,
@@ -441,6 +501,8 @@ def build_and_run(heat_recovery_fraction=None):
     print(f"  ---")
     print(f"  Freshwater Rate:         {prob.get_val('freshwater_rate')[0]*3600:.2f} kg/hr")
     print(f"  Biomass Rate:            {prob.get_val('biomass_rate')[0]*3600:.4f} kg/hr")
+    print(f"  Lighting Power:          {prob.get_val('lighting_power')[0]/1000.0:,.1f} kW "
+          f"(DERIVED from the photon budget)")
     print(f"  Bio-Crude Rate:          {prob.get_val('biocrude_rate')[0]*3600:.4f} kg/hr")
     print(f"  Bio-Crude HHV:           {prob.get_val('biocrude_hhv')[0]/1e6:.1f} MJ/kg")
     print(f"  Ethanol Rate:            {prob.get_val('ethanol_rate')[0]*3600:.4f} kg/hr")
