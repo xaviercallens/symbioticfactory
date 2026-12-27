@@ -5,7 +5,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
-[![Digital Twin](https://img.shields.io/badge/Digital_Twin-✅_Validated-blueviolet.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+[![Design Gate](https://img.shields.io/badge/Design_Gate-EROI_3.75_%2F_3.5_%C2%B7_O%3AC_fails-orange.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
 
 Welcome to the **Symbiotic Factory**. This repository contains the canonical, open-source engineering specifications to build a closed-loop, carbon-negative Water-Energy-Food-Carbon (WEFC) biorefinery. 
 
@@ -72,14 +72,16 @@ Before bending any steel, we validated the core scientific assumptions using a *
   <img src="docs/dashboard_modules_validation.png" alt="Digital Twin Dashboard — Module Metrics, Metabolic Switch, Nutrient Recycling" width="800"/>
 </p>
 
-### HTL Subcritical Thermodynamics (Cantera)
-The dielectric constant of water drops from $\varepsilon_r \approx 80$ to $\varepsilon_r \approx 20$ at $300^\circ\text{C}$, confirmed by the Uematsu & Franck correlation. At this point, water transitions from a polar ionic solvent to a non-polar organic solvent — the thermodynamic basis for wet biomass depolymerization.
+### HTL Subcritical Thermodynamics (IAPWS data + empirical correlations; *not* Cantera)
+The dielectric constant of water drops from $\varepsilon_r \approx 80$ to $\varepsilon_r \approx 20.7$ at $300^\circ\text{C}$ and 15 MPa — water turns from a polar ionic solvent into a non-polar organic one, which is the thermodynamic basis for wet biomass depolymerization. The twin now takes this from tabulated IAPWS data (cross-checked against Uematsu & Franck 1980, Table 4: 20.39 at 10 MPa / 300 °C). The previous implementation applied a 0–100 °C fit outside its range and returned 57.7 at 300 °C, missing the effect entirely.
+
+> **⚠️ Pressure matters more than the old model let on.** At the documented 15 MPa, water **boils at 342 °C**: at 370 °C the vessel holds steam, with $\varepsilon_r \approx 1.5$, and the organic-solvent behaviour is gone. Running at 370 °C requires $\geq 21$ MPa.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/htl_thermodynamics_report.png" alt="HTL Subcritical Thermodynamics — Dielectric vs Temperature" width="700"/>
 </p>
 
-> **Result:** Full biomass conversion achieved at $370^\circ\text{C}$ with bio-crude HHV of **34.0 MJ/kg** — comparable to petroleum diesel ($45 \text{ MJ/kg}$).
+> **Result:** At 15 MPa the sweep now stops at the 342 °C phase boundary, where the kinetic model gives complete conversion and an HHV of **32.9 MJ/kg**. Conversion rises monotonically with temperature in this model, so the hottest liquid state available is always its "best" point — that is a property of the correlation, not a design optimum.
 
 ### Pyrolysis Self-Sustainability (Cantera / TERRE)
 The TLUD retort is **energetically self-sustaining** at all temperatures above $400^\circ\text{C}$. The syngas released by the pyrolysis process provides $155 \text{ MJ}$ of combustion energy against only $21 \text{ MJ}$ of endothermic demand — a $7.4\times$ energy surplus.
@@ -88,34 +90,59 @@ The TLUD retort is **energetically self-sustaining** at all temperatures above $
   <img src="software_and_ai/digital_twin/pyrolysis_kinetics_report.png" alt="Pyrolysis Kinetics — O:C Ratio and Energy Balance" width="700"/>
 </p>
 
-> **Result:** Minimum temperature for millennial-grade biochar (O:C < 0.2) is **554°C**. The system self-fires without external energy input.
+> **Result:** Minimum temperature for millennial-grade biochar (O:C < 0.2) is **554°C**. The flowsheet, however, runs the pyrolyzer at **500°C**, where O:C is 0.247 and the recalcitrance gate **fails** — either the setpoint moves up or the claim goes.
 
-### Clostridium Metabolic Switch (COBRApy / FIRE)
-The Wood-Ljungdahl pathway in *Clostridium autoethanogenum* is pH-dependent. Our Flux Balance Analysis confirms:
+### Clostridium pH Selectivity (assumed curves — *not* COBRApy, not an FBA)
+The Wood-Ljungdahl pathway in *Clostridium autoethanogenum* is pH-dependent. `clostridium_flux.py` is **not** a flux balance analysis: the selectivities below come from two hand-tuned Gaussians centred on the very setpoints they appear to validate.
 
 | ESP32 pH Setpoint | Ethanol | Butanol | Acetate |
 |---|---|---|---|
 | **pH 5.8** (Ethanol Mode) | **60.0%** | 22.9% | 17.1% |
 | **pH 6.4** (Butanol Mode) | 29.2% | 2.6% | 68.2% |
 
-> **Result:** The ESP32 firmware pH setpoints (5.8 / 6.4) are experimentally aligned with the metabolic switch. The PID controller directly governs which biofuel the factory produces.
+> **⚠️ Circular.** The curves were centred at 5.8 and 6.4, so of course the setpoints look right. Nothing here is experimental; the pH response needs fitting to real fermentation data or to a genome-scale model before this table means anything.
 
-### Algal Productivity & LED Frequency (COBRApy / WATER)
-The flashing-light effect driven by WS2812B LEDs at the ESP32's default $25\text{ Hz}$ achieves **91% of the theoretical maximum** productivity ($41.8 \text{ g/L/day}$), with diminishing returns above $50\text{ Hz}$.
+### Algal Productivity & LED Frequency (assumed curve — *not* COBRApy, not an FBA)
+At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives at 100 Hz.
 
-> **Result:** 25 Hz is the optimal energy-efficient setpoint — confirmed by the Plastoquinone pool turnover kinetics simulation. Increasing to 100 Hz yields only +10% more biomass for 4× the switching energy.
+> **❌ Not a result.** The quantum-yield curve increases monotonically with frequency and is then clipped at a ceiling, so the model has **no interior optimum** — its "best" frequency is always the top of whatever range is swept. The 91% is a ratio between two points on a saturating curve. The absolute productivity is also one to two orders of magnitude above measured *Chlorella* values (typically 0.5–2 g/L/day).
 
-### System-Level EROI (IDAES Mass & Energy Balance)
+### System-Level EROI (plain-Python mass & energy balance — *not* IDAES)
 
-| Output | Rate |
-|---|---|
-| Bio-Crude | 7.94 kg/hr |
-| Ethanol | 0.44 kg/hr |
-| Biochar (1000yr Carbon Sink) | 0.77 kg/hr |
-| CO₂ Absorbed | 12.60 kg/hr |
-| Phosphorus Recycling | 88.6% closure |
+| Output | Rate | Previously published |
+|---|---|---|
+| Bio-Crude | **2.38 kg/hr** | 7.94 kg/hr |
+| Ethanol | 0.44 kg/hr | 0.44 kg/hr |
+| Biochar (1000yr Carbon Sink) | **0.23 kg/hr** | 0.77 kg/hr |
+| CO₂ Absorbed | 12.60 kg/hr | 12.60 kg/hr |
+| Nitrogen Recycling | **7.4% closure** | not published |
+| Phosphorus Recycling | **26.6% closure** | 88.6% closure |
+| Water Closure | 101% (with 90% HTL water recycled) | not tracked |
 
-> **⚠️ Critical Finding:** The current prototype's heat exchanger achieves only 39% thermal recovery (target: 85%), resulting in **EROI = 2.04** (below the 3.5 gate). However, optimizing this single component to 85% recovery projects **EROI > 8.5**, safely clearing the thermodynamic gate. See the [Scaling Guide](SCALING_AND_TESTING_GUIDE.md) for the heat exchanger redesign path.
+> **Why the products shrank by 3.4×.** The flowsheet produced 1.8 kg of dry
+> biomass per kg of CO₂ fixed. That is the ratio inverted: dry algal biomass is
+> ~50.5% carbon, so 1 kg of CO₂ yields 1/1.85 = **0.54 kg** of biomass. The
+> repository's own `chlorella_flux.py` states the correct figure (1.83 kg CO₂
+> per kg biomass) in its comments. Biomass is now derived from a carbon
+> balance, and every block's mass residual is reported instead of being
+> accumulated and discarded.
+
+> **⚠️ The EROI story has changed.** With one shared EROI definition — exported
+> fuel energy over net purchased energy, with incident sunlight excluded from
+> both sides and heat recovery taken from the exchanger model rather than
+> assumed — the factory returns **EROI = 3.75** at the exchanger's measured 39%
+> recovery, and the 3.5 gate needs only **34.5%** recovery, not 85%.
+>
+> The old **2.04** came from a different and indefensible definition: it counted
+> the 1472 W of absorbed sunlight as an energy *output* while applying no heat
+> recovery at all. The old **"EROI > 8.5 with 85% recovery"** was a hand
+> calculation that no code performed; `eroi.py` now answers the inverse question
+> directly.
+>
+> The heat exchanger is still badly undersized, but the fix is bigger than
+> documented: the sweep that used to stop at 10 m now runs to 40 m and finds
+> that 85% needs **14.8 m** of this 25 mm concentric geometry — the published
+> "≥ 8 m" gives 74% — or U raised from 150 to ~1100 W/(m²·K) at the present 2 m.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/heat_exchanger_report.png" alt="Heat Exchanger Optimization — Recovery vs Tube Length" width="700"/>

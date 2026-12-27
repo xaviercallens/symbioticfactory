@@ -1,8 +1,13 @@
 """
-Symbiotic Factory Digital Twin — Cantera Pyrolysis Kinetics
+Symbiotic Factory Digital Twin — Pyrolysis correlations
 ============================================================
 Module: 03_TERRE_Simulations / pyrolysis_kinetics.py
 License: GNU GPLv3
+
+NOT CANTERA. Every function below is a hand-fitted algebraic correlation in
+temperature: there is no reaction mechanism, no species conservation and no
+equilibrium solver. The syngas "composition" is five independent curves
+normalised to sum to one, which is not a mass balance.
 
 Simulates the anaerobic pyrolysis of hydrochar from Module IV (FIRE).
 Calculates:

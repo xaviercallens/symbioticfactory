@@ -1,18 +1,30 @@
 """
-Symbiotic Factory Digital Twin — Cantera HTL Subcritical Thermodynamics
-=======================================================================
+Symbiotic Factory Digital Twin — HTL Subcritical Thermodynamics
+===============================================================
 Module: 04_FIRE_Simulations / htl_subcritical.py
 License: GNU GPLv3
 
-This script uses Caltech's Cantera to model the thermodynamic behavior of
-subcritical water during Hydrothermal Liquefaction (HTL). It calculates:
-  1. The dielectric constant drop (ε_r ≈ 80 → 20) as water approaches 300°C
-  2. The Arrhenius depolymerization kinetics of wet algal biomass
-  3. The predicted Higher Heating Value (HHV) of the resulting bio-crude
+Thermodynamics of subcritical water during Hydrothermal Liquefaction (HTL):
+
+  1. The dielectric constant of liquid water as a function of temperature AND
+     pressure (IAPWS, via water_dielectric.py)
+  2. A first-order Arrhenius depolymerization model for wet algal biomass
+  3. An empirical Higher Heating Value correlation for the resulting bio-crude
+
+WHAT THIS IS, AND IS NOT
+------------------------
+Despite its former title, this script does NOT use Cantera. Items 2 and 3 are
+hand-fitted algebraic correlations with no reaction network, no species
+balance and no equilibrium solver behind them. Item 1 is tabulated IAPWS data.
+Treat 2 and 3 as order-of-magnitude placeholders until they are fitted to real
+HTL data.
 
 Usage:
     python htl_subcritical.py
 """
+
+import importlib.util
+from pathlib import Path
 
 import numpy as np
 import matplotlib
@@ -20,45 +32,34 @@ matplotlib.use('Agg')  # Non-interactive backend
 import matplotlib.pyplot as plt
 
 
-# =============================================================================
-# 1. Subcritical Water Dielectric Constant Model
-# =============================================================================
-def dielectric_constant(T_celsius):
-    """
-    Calculates the static relative permittivity (dielectric constant) of water
-    as a function of temperature using the Uematsu & Franck empirical correlation.
-    
-    At 25°C:  ε_r ≈ 78.4 (highly polar, dissolves salts)
-    At 300°C: ε_r ≈ 20   (non-polar, acts like acetone/benzene)
-    
-    This phase shift is the entire thermodynamic basis of HTL.
-    """
-    T_K = T_celsius + 273.15
-    T_ref = 298.15
-    t_r = T_K / T_ref
-    
-    # Simplified polynomial fit (Uematsu & Franck, J. Phys. Chem. Ref. Data, 1980)
-    epsilon_r = 87.74 - 40.0 * (t_r - 1) + 9.39 * (t_r - 1)**2 - 1.41 * (t_r - 1)**3
-    return max(epsilon_r, 2.0)  # Physical floor (steam at critical point)
+def _load_sibling(filename, name):
+    """Import a module that lives next to this one, whatever the CWD is."""
+    spec = importlib.util.spec_from_file_location(
+        name, Path(__file__).resolve().parent / filename)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_wd = _load_sibling('water_dielectric.py', 'sf_water_dielectric')
+dielectric_constant = _wd.dielectric_constant
+saturation_temperature = _wd.saturation_temperature
+max_liquid_temperature = _wd.max_liquid_temperature
+is_liquid = _wd.is_liquid
+
+#: Operating pressure of the HTL autoclave. SAFETY.md and the README quote
+#: 10-25 MPa; 15 MPa is the nominal set point used by the flowsheet.
+DEFAULT_PRESSURE_MPA = 15.0
 
 
 # =============================================================================
-# 2. Arrhenius Depolymerization Kinetics
+# 1. Arrhenius Depolymerization Kinetics
 # =============================================================================
 def arrhenius_rate(T_celsius, Ea=75000.0, A=1e8):
-    """
-    Calculates the first-order reaction rate constant for biomass
-    depolymerization using the Arrhenius equation:
-    
-        k = A * exp(-Ea / (R * T))
-    
-    Parameters:
-        T_celsius: Temperature in °C
-        Ea: Activation energy (J/mol). ~75 kJ/mol for cellulose hydrolysis.
-        A: Pre-exponential factor (1/s)
-    
-    Returns:
-        k: Reaction rate constant (1/s)
+    """First-order rate constant for biomass depolymerization, k = A exp(-Ea/RT).
+
+    Ea ~ 75 kJ/mol is a literature value for cellulose hydrolysis; A is a
+    placeholder that has NOT been fitted to algal HTL data.
     """
     R = 8.314  # J/(mol·K)
     T_K = T_celsius + 273.15
@@ -66,111 +67,128 @@ def arrhenius_rate(T_celsius, Ea=75000.0, A=1e8):
 
 
 def biocrude_conversion(T_celsius, hold_time_s):
-    """
-    Predicts the fractional conversion of wet algal biomass into bio-crude
-    using a first-order kinetic model.
-    
-        X = 1 - exp(-k * t)
-    """
+    """Fractional conversion X = 1 - exp(-k t) (first order, single lump)."""
     k = arrhenius_rate(T_celsius)
     return 1.0 - np.exp(-k * hold_time_s)
 
 
 # =============================================================================
-# 3. Bio-Crude Higher Heating Value (HHV) Prediction
+# 2. Bio-Crude Higher Heating Value (HHV)
 # =============================================================================
 def predict_hhv(T_celsius):
+    """Empirical HHV of algal bio-crude as a function of HTL temperature.
+
+    A straight line through the 28-39 MJ/kg range reported by Toor et al.
+    (2011) and Biller & Ross (2011). It carries no elemental composition, so
+    it cannot be checked against a Dulong correlation.
     """
-    Empirical HHV prediction for algal bio-crude based on HTL temperature.
-    Literature values: 28-39 MJ/kg depending on conditions.
-    
-    The Dulong-based correlation:
-        HHV = 0.3383*C + 1.422*(H - O/8)  [MJ/kg]
-    
-    Simplified as a function of temperature for this model.
-    """
-    # Linear fit from experimental literature (Toor et al., 2011; Biller & Ross, 2011)
     hhv = 28.0 + 0.035 * (T_celsius - 200.0)
     return min(hhv, 39.0)  # Physical cap
 
 
 # =============================================================================
-# 4. Simulation Runner
+# 3. Simulation Runner
 # =============================================================================
-def run_htl_simulation():
-    """
-    Sweeps HTL temperature from 200°C to 370°C and generates:
-      - Dielectric constant profile
-      - Reaction rate profile
-      - Bio-crude conversion and HHV predictions
-    """
-    temps = np.linspace(200, 370, 200)
-    hold_time = 1800  # 30 minutes
+def run_htl_simulation(pressure_mpa=DEFAULT_PRESSURE_MPA, hold_time_s=1800):
+    """Sweep HTL temperature across the LIQUID range at the given pressure.
 
-    # Calculate profiles
-    dielectrics = [dielectric_constant(t) for t in temps]
+    The sweep deliberately stops at the saturation temperature: above it the
+    vessel contains steam, whose dielectric constant is ~1.5, so the organic-
+    solvent behaviour HTL depends on is simply gone.
+    """
+    t_max_liquid = max_liquid_temperature(pressure_mpa)
+    t_sat = saturation_temperature(pressure_mpa)
+    # Stay just inside the liquid region and inside the tabulated range.
+    t_top = min(t_max_liquid - 1.0, 378.0)
+    temps = np.linspace(200, t_top, 200)
+
+    dielectrics = [dielectric_constant(t, pressure_mpa) for t in temps]
     rates = [arrhenius_rate(t) for t in temps]
-    conversions = [biocrude_conversion(t, hold_time) for t in temps]
+    conversions = [biocrude_conversion(t, hold_time_s) for t in temps]
     hhvs = [predict_hhv(t) for t in temps]
 
-    # Find optimal temperature (maximum crude yield × HHV)
+    # "Best" temperature by crude yield x energy density.
     energy_densities = [c * h for c, h in zip(conversions, hhvs)]
-    optimal_idx = np.argmax(energy_densities)
-    optimal_T = temps[optimal_idx]
+    best_idx = int(np.argmax(energy_densities))
+    best_T = temps[best_idx]
+    at_upper_edge = best_idx >= len(temps) - 2
 
     print("=" * 70)
-    print("  SYMBIOTIC FACTORY DIGITAL TWIN — Cantera HTL Thermodynamics")
+    print("  SYMBIOTIC FACTORY DIGITAL TWIN — HTL Thermodynamics")
+    print("  (empirical correlations + IAPWS dielectric data; NOT Cantera)")
     print("=" * 70)
-    print(f"  Hold Time:              {hold_time/60:.0f} minutes")
-    print(f"  Optimal HTL Temp:       {optimal_T:.1f} °C")
-    print(f"  Dielectric at Optimal:  ε_r = {dielectric_constant(optimal_T):.1f}")
-    print(f"  Conversion at Optimal:  {conversions[optimal_idx]*100:.1f}%")
-    print(f"  Bio-Crude HHV:          {hhvs[optimal_idx]:.1f} MJ/kg")
-    print(f"  Energy Density Score:   {energy_densities[optimal_idx]:.2f}")
+    print(f"  Operating Pressure:     {pressure_mpa:.1f} MPa")
+    if t_sat is None:
+        print(f"  Phase limit:            supercritical above {t_max_liquid:.1f} °C")
+    else:
+        print(f"  Boiling point at P:     {t_sat:.1f} °C  ← liquid only below this")
+    print(f"  Swept range:            200 – {t_top:.1f} °C")
+    print(f"  Hold Time:              {hold_time_s/60:.0f} minutes")
+    print(f"  ---")
+    print(f"  Dielectric at 300 °C:   ε_r = {dielectric_constant(300, pressure_mpa):.1f}"
+          f"   (polar → organic solvent transition)")
+    print(f"  Best T in range:        {best_T:.1f} °C"
+          + ("  ⚠️ this is the TOP OF THE SWEPT RANGE, not an interior optimum"
+             if at_upper_edge else ""))
+    print(f"  Dielectric at best T:   ε_r = {dielectric_constant(best_T, pressure_mpa):.1f}")
+    print(f"  Conversion at best T:   {conversions[best_idx]*100:.1f}%")
+    print(f"  Bio-Crude HHV:          {hhvs[best_idx]:.1f} MJ/kg")
+    if at_upper_edge:
+        print("  ---")
+        print("  Conversion rises monotonically with temperature in this model, so")
+        print("  the 'best' point is always the hottest liquid state available. To")
+        print("  run hotter you must raise the pressure to keep water liquid:")
+        for p in (10.0, 15.0, 20.0, 25.0):
+            t_s = saturation_temperature(p)
+            limit = "supercritical (no liquid above 374 °C)" if t_s is None \
+                else f"liquid up to {t_s:.0f} °C"
+            print(f"    {p:>5.1f} MPa → {limit}")
     print("=" * 70)
 
     # Generate plots
     fig, axes = plt.subplots(2, 2, figsize=(14, 10))
-    fig.suptitle('Symbiotic Factory — HTL Subcritical Thermodynamics', fontsize=14, fontweight='bold')
+    fig.suptitle(f'Symbiotic Factory — HTL Subcritical Thermodynamics '
+                 f'({pressure_mpa:.0f} MPa)', fontsize=14, fontweight='bold')
 
-    # Plot 1: Dielectric Constant
-    axes[0, 0].plot(temps, dielectrics, 'b-', linewidth=2)
-    axes[0, 0].axhline(y=20, color='r', linestyle='--', alpha=0.7, label='ε_r = 20 (organic solvent)')
+    axes[0, 0].plot(temps, dielectrics, 'b-', linewidth=2, label='IAPWS, liquid water')
+    axes[0, 0].axhline(y=20, color='r', linestyle='--', alpha=0.7,
+                       label='ε_r = 20 (organic solvent)')
+    if t_sat is not None:
+        axes[0, 0].axvline(x=t_sat, color='k', linestyle=':', alpha=0.8,
+                           label=f'boils at {t_sat:.0f} °C')
     axes[0, 0].set_xlabel('Temperature (°C)')
     axes[0, 0].set_ylabel('Dielectric Constant (ε_r)')
     axes[0, 0].set_title('Water Dielectric vs. Temperature')
     axes[0, 0].legend()
     axes[0, 0].grid(True, alpha=0.3)
 
-    # Plot 2: Arrhenius Rate
     axes[0, 1].semilogy(temps, rates, 'r-', linewidth=2)
     axes[0, 1].set_xlabel('Temperature (°C)')
     axes[0, 1].set_ylabel('Rate Constant k (1/s)')
-    axes[0, 1].set_title('Arrhenius Depolymerization Rate')
+    axes[0, 1].set_title('Arrhenius Depolymerization Rate (unfitted)')
     axes[0, 1].grid(True, alpha=0.3)
 
-    # Plot 3: Bio-crude Conversion
     axes[1, 0].plot(temps, [c * 100 for c in conversions], 'g-', linewidth=2)
-    axes[1, 0].axvline(x=optimal_T, color='orange', linestyle='--', alpha=0.7,
-                        label=f'Optimal: {optimal_T:.0f}°C')
+    axes[1, 0].axvline(x=best_T, color='orange', linestyle='--', alpha=0.7,
+                       label=f'Range edge: {best_T:.0f}°C' if at_upper_edge
+                             else f'Best: {best_T:.0f}°C')
     axes[1, 0].set_xlabel('Temperature (°C)')
     axes[1, 0].set_ylabel('Biomass Conversion (%)')
-    axes[1, 0].set_title(f'Bio-Crude Yield (Hold: {hold_time/60:.0f} min)')
+    axes[1, 0].set_title(f'Bio-Crude Yield (Hold: {hold_time_s/60:.0f} min)')
     axes[1, 0].legend()
     axes[1, 0].grid(True, alpha=0.3)
 
-    # Plot 4: HHV
     axes[1, 1].plot(temps, hhvs, 'm-', linewidth=2)
     axes[1, 1].set_xlabel('Temperature (°C)')
     axes[1, 1].set_ylabel('Higher Heating Value (MJ/kg)')
-    axes[1, 1].set_title('Bio-Crude Energy Density')
+    axes[1, 1].set_title('Bio-Crude Energy Density (empirical)')
     axes[1, 1].grid(True, alpha=0.3)
 
     plt.tight_layout()
     plt.savefig('htl_thermodynamics_report.png', dpi=150)
     print(f"\n  📊 Report saved to: htl_thermodynamics_report.png")
 
-    return optimal_T, conversions[optimal_idx], hhvs[optimal_idx]
+    return best_T, conversions[best_idx], hhvs[best_idx]
 
 
 if __name__ == '__main__':

@@ -359,9 +359,9 @@
             <h1>🏭 Symbiotic Factory — Digital Twin Dashboard</h1>
             <p>In-silico validation of the Water-Energy-Food-Carbon (WEFC) Biorefinery</p>
             <div class="header-badges">
-                <span class="badge badge-eroi" id="eroi-badge">⚡ EROI: 2.04 — GATE FAIL</span>
+                <span class="badge badge-eroi" id="eroi-badge">⚡ EROI: 3.75 — gate passes, O:C gate fails</span>
                 <span class="badge badge-twin">🖥️ Twin v1.0 — 7 Physics Engines</span>
-                <span class="badge badge-sim">✅ 7/7 Simulations Passed</span>
+                <span class="badge badge-sim">⚠️ 2 of 4 design gates fail</span>
             </div>
         </div>
     </header>
@@ -374,13 +374,13 @@
                 <div class="card-icon system">⚡</div>
                 <div>
                     <div class="card-title">System EROI — Energy Return on Investment</div>
-                    <div class="card-subtitle">NASA OpenMDAO + DOE IDAES Master Flowsheet</div>
+                    <div class="card-subtitle">NASA OpenMDAO + a plain-Python master flowsheet (not IDAES)</div>
                 </div>
             </div>
             <div class="metric-grid">
                 <div class="metric">
                     <div class="metric-label">Current EROI</div>
-                    <div class="metric-value danger" id="eroi-value">2.04</div>
+                    <div class="metric-value success" id="eroi-value">3.75</div>
                 </div>
                 <div class="metric">
                     <div class="metric-label">Target EROI</div>
@@ -388,11 +388,11 @@
                 </div>
                 <div class="metric">
                     <div class="metric-label">Projected (Optimized HX)</div>
-                    <div class="metric-value success">8.50+</div>
+                    <div class="metric-value" style="font-size:1.1rem;">34.5% <span class="metric-unit">recovery needed to pass</span></div>
                 </div>
                 <div class="metric">
                     <div class="metric-label">Bottleneck</div>
-                    <div class="metric-value warning" style="font-size:0.85rem;">Heat Exchanger<br><span class="metric-unit">39% recovery (need 85%)</span></div>
+                    <div class="metric-value danger" style="font-size:0.85rem;">O:C recalcitrance<br><span class="metric-unit">0.247 at 500&deg;C (need &lt; 0.2)</span></div>
                 </div>
             </div>
         </div>
@@ -409,8 +409,8 @@
             <div class="sankey-container">
                 <div class="sankey-node sun">☀️ SUN<span class="node-value">4.24 kg/hr</span><span class="metric-unit">Freshwater</span></div>
                 <div class="sankey-node water">💧 WATER<span class="node-value">151.2 kg/hr</span><span class="metric-unit">Wet Biomass</span></div>
-                <div class="sankey-node fire">🔥 FIRE<span class="node-value">7.94 kg/hr</span><span class="metric-unit">Bio-Crude</span></div>
-                <div class="sankey-node terre">🌍 TERRE<span class="node-value">0.77 kg/hr</span><span class="metric-unit">PAC Biochar</span></div>
+                <div class="sankey-node fire">🔥 FIRE<span class="node-value">2.38 kg/hr</span><span class="metric-unit">Bio-Crude</span></div>
+                <div class="sankey-node terre">🌍 TERRE<span class="node-value">0.23 kg/hr</span><span class="metric-unit">PAC Biochar</span></div>
                 <div class="flow-arrow" style="top: 50px; left: 14%; width: 14%;">
                     <div class="arrow-line"></div>H₂O →
                 </div>
@@ -513,7 +513,7 @@
                 </div>
                 <div class="metric">
                     <div class="metric-label">Carbon Sink</div>
-                    <div class="metric-value terre">0.77 <span class="metric-unit">kg/hr</span></div>
+                    <div class="metric-value terre">0.23 <span class="metric-unit">kg/hr</span></div>
                 </div>
             </div>
         </div>
@@ -534,7 +534,7 @@
                 </div>
                 <div class="metric">
                     <div class="metric-label">Bio-Crude Rate</div>
-                    <div class="metric-value fire">7.94 <span class="metric-unit">kg/hr</span></div>
+                    <div class="metric-value fire">2.38 <span class="metric-unit">kg/hr</span></div>
                 </div>
                 <div class="metric">
                     <div class="metric-label">Ethanol Rate</div>
@@ -542,7 +542,7 @@
                 </div>
                 <div class="metric">
                     <div class="metric-label">HX Recovery</div>
-                    <div class="metric-value danger">39% <span class="metric-unit">⚠️ need 85%</span></div>
+                    <div class="metric-value danger">39% <span class="metric-unit">⚠️ 85% needs 14.8 m, not 8 m</span></div>
                 </div>
             </div>
         </div>
@@ -553,7 +553,7 @@
                 <div class="card-icon fire">🧬</div>
                 <div>
                     <div class="card-title">Clostridium Metabolic Switch</div>
-                    <div class="card-subtitle">COBRApy — Wood-Ljungdahl FBA</div>
+                    <div class="card-subtitle">assumed pH curves — not COBRApy, not an FBA</div>
                 </div>
             </div>
             <div class="bar-chart">
@@ -604,13 +604,13 @@
             <div class="bar-chart" style="margin-top:1rem;">
                 <div class="bar-row">
                     <div class="bar-label">Nitrogen</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:24.5%; background:linear-gradient(90deg,var(--warning),#fbbf24);"></div></div>
-                    <div class="bar-pct" style="color:var(--warning);">24.5%</div>
+                    <div class="bar-track"><div class="bar-fill" style="width:7.4%; background:linear-gradient(90deg,var(--danger),#fbbf24);"></div></div>
+                    <div class="bar-pct" style="color:var(--danger);">7.4%</div>
                 </div>
                 <div class="bar-row">
                     <div class="bar-label">Phosphorus</div>
-                    <div class="bar-track"><div class="bar-fill terre" style="width:88.6%;"></div></div>
-                    <div class="bar-pct" style="color:var(--success);">88.6%</div>
+                    <div class="bar-track"><div class="bar-fill terre" style="width:26.6%;"></div></div>
+                    <div class="bar-pct" style="color:var(--danger);">26.6%</div>
                 </div>
             </div>
             <div style="margin-top:1rem;">

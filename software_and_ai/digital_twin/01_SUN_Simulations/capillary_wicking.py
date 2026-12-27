@@ -10,6 +10,12 @@ under LSPR-enhanced solar conditions.
 
 Physics: Washburn equation + Darcy flow in a porous sponge.
 
+CAVEATS: the Kozeny-Carman permeability is evaluated with the pore diameter
+where that correlation is written in terms of the grain diameter, so absolute
+fluxes are indicative only. Over the swept range of pore sizes the capillary
+supply exceeds the evaporation demand everywhere, so no crossover exists and
+the script says so instead of reporting the edge of its sweep as an optimum.
+
 Usage: python capillary_wicking.py
 """
 
@@ -99,9 +105,15 @@ def run_simulation():
 
     darcy_rates = np.array(darcy_rates)
 
-    # Find pore radius where supply = demand
-    crossover_idx = np.argmin(np.abs(darcy_rates - evap_rate_m_s))
+    # Find the pore radius where supply = demand. argmin of |supply - demand|
+    # ALWAYS returns something, even when no crossover exists in the swept
+    # range -- which is what happened: Darcy flux scales linearly with pore
+    # radius here, so the closest point is simply the smallest radius swept.
+    crossover_idx = int(np.argmin(np.abs(darcy_rates - evap_rate_m_s)))
     optimal_pore = pore_radii[crossover_idx]
+    ratio = darcy_rates[crossover_idx] / evap_rate_m_s
+    brackets_demand = (darcy_rates.min() <= evap_rate_m_s <= darcy_rates.max())
+    at_sweep_edge = crossover_idx in (0, len(pore_radii) - 1)
 
     print("=" * 70)
     print("  DIGITAL TWIN — SUN Module Capillary Wicking Analysis")
@@ -110,11 +122,25 @@ def run_simulation():
     print(f"  LSPR Evaporation Rate:    {evap_rate*3600:.2f} kg/(m²·hr)")
     print(f"  Evaporation Rate (m/s):   {evap_rate_m_s:.2e}")
     print(f"  ---")
-    print(f"  Optimal Pore Radius:      {optimal_pore*1e6:.2f} μm")
-    print(f"  Darcy Flow at Optimal:    {darcy_rates[crossover_idx]:.2e} m/s")
+    print(f"  Closest Pore Radius:      {optimal_pore*1e6:.3f} μm"
+          + ("  ⚠️ EDGE OF THE SWEPT RANGE" if at_sweep_edge else ""))
+    print(f"  Darcy Flow there:         {darcy_rates[crossover_idx]:.2e} m/s")
     print(f"  Washburn Wick Time:       {washburn_times[crossover_idx]:.1f} s")
-    print(f"  Supply/Demand Ratio:      {darcy_rates[crossover_idx]/evap_rate_m_s:.2f}")
-    print(f"  Status:                   {'✅ BALANCED' if 0.8 < darcy_rates[crossover_idx]/evap_rate_m_s < 1.5 else '⚠️ MISMATCH'}")
+    print(f"  Supply/Demand Ratio:      {ratio:.2f}")
+    balanced = 0.8 < ratio < 1.5
+    print(f"  Status:                   {'✅ BALANCED' if balanced else '⚠️ MISMATCH'}")
+    if not brackets_demand or at_sweep_edge:
+        print("  ---")
+        print("  ⚠️  NO SUPPLY-DEMAND CROSSOVER EXISTS IN THE SWEPT RANGE.")
+        print(f"      Darcy flux spans {darcy_rates.min():.2e} to "
+              f"{darcy_rates.max():.2e} m/s over 10 nm - 10 µm, and the")
+        print(f"      evaporation demand is {evap_rate_m_s:.2e} m/s, so capillary")
+        print("      supply exceeds demand everywhere in the range: the sponge is")
+        print("      not wicking-limited at any of these pore sizes. The reported")
+        print("      radius is therefore the edge of the sweep, not a design point.")
+        print("      Note also that the Kozeny-Carman permeability below uses the")
+        print("      PORE diameter where the correlation wants the GRAIN diameter,")
+        print("      so the absolute flux is not trustworthy either.")
     print("=" * 70)
 
     # Generate plots

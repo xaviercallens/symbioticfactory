@@ -1,0 +1,279 @@
+"""
+Symbiotic Factory — physics regression tests
+============================================
+License: GNU GPLv3
+
+Pins the physics corrections:
+
+  * the dielectric constant of water is now IAPWS data, not a 0-100 °C fit
+    evaluated at 300 °C, and it knows that water boils;
+  * the heat-exchanger sweep is wide enough to answer its own question;
+  * EROI has ONE definition, with heat recovery as an explicit parameter;
+  * the mass and water balances close and are checked;
+  * CO2 mass transfer has the units of a mass flow.
+
+Run: pytest software_and_ai/digital_twin/tests
+"""
+
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+TWIN_DIR = Path(__file__).resolve().parents[1]
+
+
+def _load(relative_path, name):
+    spec = importlib.util.spec_from_file_location(name, TWIN_DIR / relative_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="module")
+def dielectric():
+    return _load("04_FIRE_Simulations/water_dielectric.py", "sf_water_dielectric")
+
+
+@pytest.fixture(scope="module")
+def htl():
+    return _load("04_FIRE_Simulations/htl_subcritical.py", "sf_htl")
+
+
+@pytest.fixture(scope="module")
+def hx():
+    return _load("04_FIRE_Simulations/heat_exchanger_model.py", "sf_hx")
+
+
+@pytest.fixture(scope="module")
+def eroi():
+    return _load("00_Orchestrator/eroi.py", "sf_eroi")
+
+
+@pytest.fixture(scope="module")
+def flowsheet():
+    return _load("00_Orchestrator/idaes_master_flowsheet.py", "sf_flowsheet")
+
+
+# ---------------------------------------------------------------------------
+# Dielectric constant
+# ---------------------------------------------------------------------------
+#: Uematsu & Franck, J. Phys. Chem. Ref. Data 9, 1291 (1980), Table 4
+#: (compressed liquid): (T °C, P MPa) -> epsilon. Their fit's own standard
+#: deviation is 0.33 epsilon-units, and they are on a different temperature
+#: scale, so 0.4 is a fair tolerance.
+UEMATSU_FRANCK_TABLE_4 = {
+    (250.0, 10.0): 27.43,
+    (275.0, 10.0): 23.90,
+    (300.0, 10.0): 20.39,
+    (250.0, 20.0): 27.95,
+    (275.0, 20.0): 24.54,
+    (300.0, 20.0): 21.24,
+    (350.0, 20.0): 14.07,
+}
+
+
+@pytest.mark.parametrize("state,published", sorted(UEMATSU_FRANCK_TABLE_4.items()))
+def test_matches_published_tables(dielectric, state, published):
+    T_c, P_mpa = state
+    assert dielectric.dielectric_constant(T_c, P_mpa) == pytest.approx(published, abs=0.4)
+
+
+def test_the_central_htl_claim_now_holds(dielectric):
+    """~80 at ambient down to ~20 at 300 °C: the basis of the FIRE module.
+
+    The old correlation returned 57.7 here, which is the defect this fix is
+    about.
+    """
+    assert dielectric.dielectric_constant(300, 15.0) == pytest.approx(20.7, abs=0.5)
+    assert dielectric.dielectric_constant(300, 15.0) < 25.0
+
+
+def test_steam_is_not_quoted_as_liquid(dielectric):
+    """At 15 MPa water boils at 342 °C; 370 °C there is steam, not solvent."""
+    assert not dielectric.is_liquid(370, 15.0)
+    with pytest.raises(ValueError, match="not liquid"):
+        dielectric.dielectric_constant(370, 15.0)
+    # ...but it IS liquid at 370 °C if you hold 25 MPa.
+    assert dielectric.is_liquid(370, 25.0)
+    assert dielectric.dielectric_constant(370, 25.0) == pytest.approx(11.4, abs=0.5)
+
+
+def test_saturation_temperatures(dielectric):
+    assert dielectric.saturation_temperature(10.0) == pytest.approx(311.0, abs=1.0)
+    assert dielectric.saturation_temperature(15.0) == pytest.approx(342.2, abs=1.0)
+    assert dielectric.saturation_temperature(25.0) is None  # above P_crit
+
+
+def test_cross_check_against_iapws_reference(dielectric):
+    """Independent check against the reference implementation, if present."""
+    iapws = pytest.importorskip("iapws", reason="iapws is not installed")
+    worst = 0.0
+    for p in (10.0, 12.5, 15.0, 17.5, 20.0, 25.0):
+        for t in range(160, 370, 10):
+            try:
+                ours = dielectric.dielectric_constant(t, p)
+            except ValueError:
+                continue
+            state = iapws.IAPWS95(T=t + 273.15, P=p)
+            if not state.phase.endswith('iquid'):
+                continue
+            worst = max(worst, abs(ours - state.epsilon))
+    assert worst < 1.0, f"worst deviation from IAPWS is {worst:.2f}"
+
+
+def test_old_broken_correlation_is_gone():
+    source = (TWIN_DIR / "04_FIRE_Simulations/htl_subcritical.py").read_text()
+    assert "87.74 - 40.0" not in source, \
+        "the Malmberg-Maryott fit is back, evaluated outside its 0-100 °C range"
+
+
+def test_htl_sweep_stays_in_the_liquid_region(htl, dielectric):
+    best_T, conversion, hhv = htl.run_htl_simulation(pressure_mpa=15.0)
+    assert dielectric.is_liquid(best_T, 15.0)
+    assert best_T < dielectric.saturation_temperature(15.0)
+    assert 0.0 <= conversion <= 1.0
+    assert 28.0 <= hhv <= 39.0
+
+
+# ---------------------------------------------------------------------------
+# Heat exchanger
+# ---------------------------------------------------------------------------
+def test_baseline_recovery_is_unchanged(hx):
+    result = hx.CounterCurrentHeatExchanger().compute()
+    assert result['recovery_pct'] == pytest.approx(39.0, abs=0.1)
+
+
+def test_eight_metres_does_not_reach_the_target(hx):
+    """The report recommended >= 8 m for 85%. It gives 74%."""
+    result = hx.CounterCurrentHeatExchanger(tube_length=8.0).compute()
+    assert result['recovery_pct'] < 80.0
+
+
+def test_the_sweep_now_finds_the_answer(hx):
+    """It used to stop at 10 m, never reach 85%, and print 'inf'."""
+    lengths = [0.5 + i * 0.1 for i in range(400)]
+    first = next(L for L in lengths
+                 if hx.CounterCurrentHeatExchanger(tube_length=L)
+                 .compute()['recovery_pct'] >= 85.0)
+    assert 13.0 < first < 17.0, f"85% first reached at {first:.1f} m"
+
+
+# ---------------------------------------------------------------------------
+# EROI: one definition
+# ---------------------------------------------------------------------------
+def test_solar_is_excluded_from_both_sides(eroi):
+    base = eroi.EnergyStreams(biocrude_W=1000.0, htl_thermal_demand_W=500.0,
+                              parasitic_electrical_W=100.0)
+    with_sun = eroi.EnergyStreams(biocrude_W=1000.0, htl_thermal_demand_W=500.0,
+                                  parasitic_electrical_W=100.0,
+                                  solar_incident_W=1e6)
+    assert eroi.systemic_eroi(base)['eroi'] == \
+        eroi.systemic_eroi(with_sun)['eroi']
+
+
+def test_syngas_is_netted_against_the_pyrolyzer(eroi):
+    streams = eroi.EnergyStreams(syngas_W=1000.0, pyrolysis_demand_W=400.0,
+                                 htl_thermal_demand_W=100.0)
+    assert eroi.systemic_eroi(streams)['surplus_syngas_W'] == 600.0
+    # A pyrolyzer that eats more than it makes contributes nothing, not a debt.
+    hungry = eroi.EnergyStreams(syngas_W=100.0, pyrolysis_demand_W=400.0,
+                                htl_thermal_demand_W=100.0)
+    assert eroi.systemic_eroi(hungry)['surplus_syngas_W'] == 0.0
+
+
+def test_heat_recovery_is_explicit_and_bounded(eroi):
+    streams = eroi.EnergyStreams(biocrude_W=1000.0, htl_thermal_demand_W=900.0,
+                                 parasitic_electrical_W=100.0)
+    assert eroi.systemic_eroi(streams, 0.0)['eroi'] == pytest.approx(1.0)
+    assert eroi.systemic_eroi(streams, 0.5)['eroi'] == pytest.approx(1000 / 550)
+    for bad in (-0.1, 1.5):
+        with pytest.raises(ValueError):
+            eroi.systemic_eroi(streams, bad)
+
+
+def test_recovery_needed_for_gate_round_trips(eroi):
+    """Replaces the hand-calculated '85% recovery -> EROI 8.5' claim."""
+    streams = eroi.EnergyStreams(biocrude_W=29000.0, htl_thermal_demand_W=12400.0,
+                                 parasitic_electrical_W=200.0)
+    needed = eroi.recovery_needed_for_gate(streams)
+    assert needed is not None
+    achieved = eroi.systemic_eroi(streams, needed)['eroi']
+    assert achieved == pytest.approx(eroi.EROI_GATE, rel=1e-6)
+
+
+def test_unreachable_gate_reports_none(eroi):
+    streams = eroi.EnergyStreams(biocrude_W=10.0, htl_thermal_demand_W=1000.0,
+                                 parasitic_electrical_W=100.0)
+    assert eroi.recovery_needed_for_gate(streams) is None
+
+
+# ---------------------------------------------------------------------------
+# Flowsheet: balances close
+# ---------------------------------------------------------------------------
+def test_biomass_comes_from_a_carbon_balance(flowsheet):
+    """`biomass_dry = co2_fixed * 1.8` was the ratio inverted (3.4x too much)."""
+    water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
+    water.compute(freshwater_rate_kg_s=1.0, recycled_water_kg_s=1.0)
+    # 1 kg of dry biomass at 50.5% carbon needs 1.85 kg of CO2.
+    assert water.co2_per_dry_biomass == pytest.approx(1.850, abs=0.005)
+
+
+def test_fire_and_terre_blocks_close(flowsheet):
+    water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
+    fire = flowsheet.FIREBiorefinery(htl_temp_C=300.0)
+    terre = flowsheet.TERREPyrolyzer(pyro_temp_C=500.0)
+
+    biomass, co2_ex, _n, _p = water.compute(1.0, 1.0)
+    hydrochar, _nr, _pr = fire.compute(biomass, co2_ex)
+    terre.compute(hydrochar)
+
+    for block in (fire, terre):
+        m_in = sum(block.mass_in.values())
+        m_out = sum(block.mass_out.values())
+        residual = abs(m_out - m_in) / max(m_in, 1e-12)
+        assert residual < 0.001, f"{block.name} is {residual*100:.2f}% open"
+
+
+def test_sun_block_closes(flowsheet):
+    sun = flowsheet.SUNEvaporator(membrane_area_m2=2.0, ghi_W_m2=800.0)
+    sun.compute()
+    m_in = sum(sun.mass_in.values())
+    m_out = sum(sun.mass_out.values())
+    assert abs(m_out - m_in) / m_in < 0.001
+
+
+def test_water_stream_is_actually_used(flowsheet):
+    """The cycloreactor used to accept freshwater and ignore it."""
+    water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
+    water.compute(freshwater_rate_kg_s=0.0, recycled_water_kg_s=0.0)
+    assert water.water_deficit > 0, "no water in, yet no deficit reported"
+    starved = water.water_closure
+
+    water.compute(freshwater_rate_kg_s=1.0, recycled_water_kg_s=0.0)
+    assert water.water_closure > starved
+
+
+def test_full_flowsheet_closes_and_reports_eroi(flowsheet):
+    eroi_value = flowsheet.run_master_flowsheet(verbose=False)
+    assert eroi_value == pytest.approx(3.75, abs=0.05)
+    # Measured at the exchanger's real 39% effectiveness, not at a target.
+    assert flowsheet.run_master_flowsheet(heat_recovery_fraction=0.0,
+                                          verbose=False) < eroi_value
+
+
+# ---------------------------------------------------------------------------
+# MDO: CO2 mass transfer has the units of a mass flow
+# ---------------------------------------------------------------------------
+def test_co2_transfer_is_a_mass_flow():
+    """`kla * V * co2_flow` had units of m3·kg/s² and fixed 0.5% of the feed."""
+    pytest.importorskip("openmdao", reason="openmdao is not installed")
+    mdo = _load("00_Orchestrator/factory_mdo_model.py", "sf_mdo_units")
+    prob = mdo.build_and_run()
+    injected = float(prob.get_val('co2_flow_rate')[0])
+    absorbed = float(prob.get_val('co2_absorbed')[0])
+    assert 0.0 < absorbed <= injected
+    assert absorbed / injected > 0.1, \
+        f"only {absorbed/injected*100:.2f}% of the CO2 is fixed"
