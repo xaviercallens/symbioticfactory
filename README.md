@@ -5,7 +5,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
-[![Design Gate](https://img.shields.io/badge/Design_Gate-EROI_3.75_%2F_3.5_%C2%B7_O%3AC_fails-orange.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+[![Design Gate](https://img.shields.io/badge/Design_Gates-0_of_6_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
 
 Welcome to the **Symbiotic Factory**. This repository contains the canonical, open-source engineering specifications to build a closed-loop, carbon-negative Water-Energy-Food-Carbon (WEFC) biorefinery. 
 
@@ -55,7 +55,7 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 Before bending any steel, we are stress-testing the core scientific assumptions with a **Digital Twin**. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
 
-> **⚠️ Read this before trusting any number below.** The design **fails three of its four gates** (biochar O:C 0.247 vs 0.2 at the 500 °C design point; 39% heat recovery vs 85%; nitrogen closure 7.4% and phosphorus 26.6%). The systemic EROI gate passes at 3.75 — under one defensible definition, replacing two incompatible ones, of which the worse gave 2.04. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
+> **⚠️ Read this before trusting any number below.** The design **fails all six of its gates, and no gate passes** (systemic EROI 0.0328 vs 3.5; biochar O:C 0.247 vs 0.2 at the 500 °C design point — and that 0.247 comes from a curve fitted to nothing whose shape belongs to *lignocellulosic* biochar, while the nearest measured **algal** char at 500 °C is **0.632**, 2.6× higher, and this kiln's own feedstock has never been characterised at all; 39% heat recovery vs 85%; net operational CO₂ +0.38 kg/kg dry vs < 0; the shear question is undecidable because the trichome length distribution has never been measured; and the char this kiln makes has never had an elemental analysis). Nutrient closure is **0.8% for both** nitrogen and phosphorus: the previous 7.4% and 26.6% came from two asserted coefficients multiplied into the aqueous stream mass with no recovery step at all, crediting the plant with nutrients no equipment here recovers. The published 88.6% phosphorus closure would need 95.5% of the feed's phosphorus in the liquor at the best published recovery, against the 80% a 2025 review gives; the published 24.5% nitrogen closure is 3.9× what struvite can return at any recovery, because struvite is one nitrogen per phosphorus and the culture needs sixteen. The EROI gate used to read 3.75 and pass; that figure rested on a 200 W asserted LED load where the photon budget needs ~768 kW, inflating EROI about 100×, and the load is now derived rather than asserted. What was left of it rested on an ethanol stream converted from "30% of exhaust CO₂" — a factor with no source and the wrong dimensions, since CO production scales with catalyst mass, and the project specifies half a gram of Ag/WO₃ against the ~393 kg that stream would need at the best published WO₃ activity. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
 
 ### 📊 Digital Twin Dashboard
 
@@ -117,8 +117,8 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 | Ethanol | 0.44 kg/hr | 0.44 kg/hr |
 | Biochar (1000yr Carbon Sink) | **0.23 kg/hr** | 0.77 kg/hr |
 | CO₂ Absorbed | 12.60 kg/hr | 12.60 kg/hr |
-| Nitrogen Recycling | **7.4% closure** | not published |
-| Phosphorus Recycling | **26.6% closure** | 88.6% closure |
+| Nitrogen Recycling | **0.8% closure** (ceiling 6.25% even with struvite) | 24.5% closure |
+| Phosphorus Recycling | **0.8% closure** (74.2% if a struvite unit were installed) | 88.6% closure |
 | Water Closure | 101% (with 90% HTL water recycled) | not tracked |
 
 > **Why the products shrank by 3.4×.** The flowsheet produced 1.8 kg of dry
@@ -132,7 +132,7 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 > **⚠️ The EROI story has changed.** With one shared EROI definition — exported
 > fuel energy over net purchased energy, with incident sunlight excluded from
 > both sides and heat recovery taken from the exchanger model rather than
-> assumed — the factory returns **EROI = 3.75** at the exchanger's measured 39%
+> assumed — the factory returns **EROI = 0.0328** at the exchanger's measured 39%
 > recovery, and the 3.5 gate needs only **34.5%** recovery, not 85%.
 >
 > The old **2.04** came from a different and indefensible definition: it counted

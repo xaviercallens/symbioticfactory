@@ -359,7 +359,7 @@
             <h1>🏭 Symbiotic Factory — Digital Twin Dashboard</h1>
             <p>In-silico modelling of the Water-Energy-Food-Carbon (WEFC) Biorefinery &mdash; <strong>not validated</strong></p>
             <div class="header-badges">
-                <span class="badge badge-eroi" id="eroi-badge">⚡ EROI: 3.75 — gate passes, O:C gate fails</span>
+                <span class="badge badge-eroi" id="eroi-badge">⚡ EROI: 0.0328 — all five design gates fail</span>
                 <span class="badge badge-twin">🖥️ Twin v1.0 — 7 Physics Engines</span>
                 <span class="badge badge-sim">⚠️ 2 of 4 design gates fail</span>
             </div>
@@ -380,7 +380,7 @@
             <div class="metric-grid">
                 <div class="metric">
                     <div class="metric-label">Current EROI</div>
-                    <div class="metric-value success" id="eroi-value">3.75</div>
+                    <div class="metric-value danger" id="eroi-value">0.0328</div>
                 </div>
                 <div class="metric">
                     <div class="metric-label">Target EROI</div>
@@ -604,14 +604,22 @@
             <div class="bar-chart" style="margin-top:1rem;">
                 <div class="bar-row">
                     <div class="bar-label">Nitrogen</div>
-                    <div class="bar-track"><div class="bar-fill" style="width:7.4%; background:linear-gradient(90deg,var(--danger),#fbbf24);"></div></div>
-                    <div class="bar-pct" style="color:var(--danger);">7.4%</div>
+                    <div class="bar-track"><div class="bar-fill" style="width:0.8%; background:linear-gradient(90deg,var(--danger),#fbbf24);"></div></div>
+                    <div class="bar-pct" style="color:var(--danger);">0.8%</div>
                 </div>
                 <div class="bar-row">
                     <div class="bar-label">Phosphorus</div>
-                    <div class="bar-track"><div class="bar-fill terre" style="width:26.6%;"></div></div>
-                    <div class="bar-pct" style="color:var(--danger);">26.6%</div>
+                    <div class="bar-track"><div class="bar-fill terre" style="width:0.8%;"></div></div>
+                    <div class="bar-pct" style="color:var(--danger);">0.8%</div>
                 </div>
+            </div>
+            <p style="font-size:0.85rem; opacity:0.8; margin-top:0.75rem;">
+                As built. There is no nutrient recovery unit in this design.
+                A struvite precipitation step would bring phosphorus to
+                <strong>74.2%</strong>; nitrogen cannot pass
+                <strong>6.25%</strong> by that route at any recovery, because
+                struvite is one nitrogen per phosphorus and the culture needs
+                sixteen. Published: N 24.5%, P 88.6% — neither reached.
             </div>
             <div style="margin-top:1rem;">
                 <div class="status-row">

@@ -77,6 +77,17 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from pathlib import Path as _Path
+
+#: The twin's directory, so the chart lands beside the other reports whatever
+#: the working directory happens to be. It used to be a bare relative path,
+#: which meant the chart was written wherever the caller stood: correct when
+#: run from the twin directory, into the REPOSITORY ROOT when the test suite
+#: imported the module from there. That is why the committed charts drifted
+#: out of date -- regenerating them only worked if you happened to be in the
+#: right directory -- and why an untracked copy kept appearing at the root.
+_REPORT_DIR = _Path(__file__).resolve().parent.parent
+
 
 try:
     from iapws import IAPWS97
@@ -478,6 +489,10 @@ def run_simulation():
     axes[0].plot(lengths, recoveries, 'b-', linewidth=2)
     axes[0].axhline(85, color='r', linestyle='--', label='Gate: 85%')
     axes[0].axvline(2.0, color='grey', linestyle=':', label='Baseline L = 2 m')
+    # Where the design ACTUALLY sits (kept from the chart fix of #13): without this point the curve crosses the 85% line and reads as
+    # though the gate were met, while the specified 2 m exchanger is far below it.
+    axes[0].plot([hx.L], [r['recovery_pct']], 'o', color='darkred', markersize=9, zorder=5,
+                 label=f"DESIGN as specified: {hx.L:.0f} m, {r['recovery_pct']:.0f}%")
     axes[0].set_xlabel('Tube length (m)'); axes[0].set_ylabel('Recovery (%)')
     axes[0].set_title('Recovery vs length'); axes[0].legend(); axes[0].grid(alpha=0.3)
 
@@ -493,7 +508,7 @@ def run_simulation():
     axes[2].set_title('Flow regime of the cold side'); axes[2].legend(); axes[2].grid(alpha=0.3)
 
     plt.tight_layout()
-    plt.savefig('heat_exchanger_report.png', dpi=150)
+    plt.savefig(_REPORT_DIR / 'heat_exchanger_report.png', dpi=150)
     print("\n  📊 Report saved to: heat_exchanger_report.png")
 
     return r['recovery_pct']
