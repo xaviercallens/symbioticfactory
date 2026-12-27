@@ -48,6 +48,8 @@ SIMULATIONS = [
      "05_WETWARE_Simulations/clostridium_flux.py", "run_simulation", ["ALL", "FIRE"]),
     ("Phase 5A: WETWARE — Chlorella photosynthetic yield",
      "05_WETWARE_Simulations/chlorella_flux.py", "run_simulation", ["ALL", "WATER"]),
+    ("Phase 2C: WATER — CO2 mass transfer (kLa vs gas velocity)",
+     "02_WATER_Simulations/kla_correlation.py", "run_simulation", ["ALL", "WATER"]),
     ("Phase 2B: WATER — Photobioreactor electricity & carbon balance",
      "00_Orchestrator/energy_carbon.py", "run_simulation", ["ALL", "WATER", "SYSTEM"]),
     ("Phase 1B: SYSTEM — Mass & Energy Flowsheet",
