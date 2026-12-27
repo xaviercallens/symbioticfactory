@@ -425,9 +425,10 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
         f"{currencies['co2_emitted_kg_hr']:+8.4f} kg/hr  "
         f"(grid at {currencies['grid_intensity_gCO2e_per_kWh']:.1f} "
         f"gCO2e/kWh)")
+    removal_verdict = ("\u2705 removal" if currencies['is_net_removal']
+                       else "\u274c NET ADDITION")
     say(f"    NET REMOVAL:               "
-        f"{currencies['net_removal_kg_hr']:+8.4f} kg/hr  "
-        f"{'\u2705 removal' if currencies['is_net_removal'] else '\u274c NET ADDITION'}")
+        f"{currencies['net_removal_kg_hr']:+8.4f} kg/hr  {removal_verdict}")
     say(f"    Sequestered / fixed:       "
         f"{currencies['sequestered_over_fixed']*100:8.2f}%")
     say(f"    note: {currencies['displacement_note']}")
