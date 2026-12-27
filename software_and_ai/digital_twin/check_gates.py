@@ -121,7 +121,8 @@ def main():
     print(f"  Gate 4 units: kg CO2e net per kg dry biomass, positive = "
           f"emitter. Break-even")
     print(f"  grid intensity is {measured['break_even_gCO2e_per_kWh']:.1f} "
-          f"gCO2e/kWh; no national grid is below it.")
+          f"gCO2e/kWh; no national grid we are aware of is below it, and "
+          f"neither is\n  dedicated utility PV at ~41 gCO2e/kWh life-cycle.")
     print("=" * 70)
 
     failures = [name for name, _value, passed in gates if not passed]
