@@ -48,6 +48,8 @@ SIMULATIONS = [
      "05_WETWARE_Simulations/clostridium_flux.py", "run_simulation", ["ALL", "FIRE"]),
     ("Phase 5A: WETWARE — Chlorella photosynthetic yield",
      "05_WETWARE_Simulations/chlorella_flux.py", "run_simulation", ["ALL", "WATER"]),
+    ("Phase 0: Systemic EROI — which of the twin's two figures gates",
+     "00_Orchestrator/eroi.py", "run_simulation", ["ALL"]),
     ("Phase 1B: SYSTEM — Mass & Energy Flowsheet",
      "00_Orchestrator/idaes_master_flowsheet.py", "run_master_flowsheet", ["ALL", "SYSTEM"]),
     ("Phase 1A: SYSTEM — OpenMDAO MDO wiring check",
