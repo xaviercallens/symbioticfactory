@@ -5,7 +5,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
-[![Design Gate](https://img.shields.io/badge/Design_Gates-0_of_4_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+[![Design Gate](https://img.shields.io/badge/Design_Gates-0_of_5_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
 
 Welcome to the **Symbiotic Factory**. This repository contains the canonical, open-source engineering specifications to build a closed-loop, carbon-negative Water-Energy-Food-Carbon (WEFC) biorefinery. 
 
@@ -55,7 +55,7 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 Before bending any steel, we are stress-testing the core scientific assumptions with a **Digital Twin**. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
 
-> **⚠️ Read this before trusting any number below.** The design **fails all four of its gates, and no gate passes** (systemic EROI 0.0375 vs 3.5; biochar O:C 0.247 vs 0.2 at the 500 °C design point; 39% heat recovery vs 85%; net operational CO₂ +0.38 kg/kg dry vs < 0). Nitrogen closure is 7.4% and phosphorus 26.6%. The EROI gate used to read 3.75 and pass; that figure rested on a 200 W asserted LED load where the photon budget needs ~768 kW, inflating EROI about 100×, and the load is now derived rather than asserted. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
+> **⚠️ Read this before trusting any number below.** The design **fails all five of its gates, and no gate passes** (systemic EROI 0.0352 vs 3.5; biochar O:C 0.247 vs 0.2 at the 500 °C design point; 39% heat recovery vs 85%; net operational CO₂ +0.38 kg/kg dry vs < 0; and the shear question is undecidable because the trichome length distribution has never been measured). Nitrogen closure is 7.4% and phosphorus 26.6%. The EROI gate used to read 3.75 and pass; that figure rested on a 200 W asserted LED load where the photon budget needs ~768 kW, inflating EROI about 100×, and the load is now derived rather than asserted. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
 
 ### 📊 Digital Twin Dashboard
 
@@ -132,7 +132,7 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 > **⚠️ The EROI story has changed.** With one shared EROI definition — exported
 > fuel energy over net purchased energy, with incident sunlight excluded from
 > both sides and heat recovery taken from the exchanger model rather than
-> assumed — the factory returns **EROI = 0.0375** at the exchanger's measured 39%
+> assumed — the factory returns **EROI = 0.0352** at the exchanger's measured 39%
 > recovery, and the 3.5 gate needs only **34.5%** recovery, not 85%.
 >
 > The old **2.04** came from a different and indefensible definition: it counted

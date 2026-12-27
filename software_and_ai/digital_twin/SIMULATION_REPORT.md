@@ -1,9 +1,10 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
 **Generated:** 2026-02-22, physics corrected 2026-12-27  
-**Status:** ❌ **The design fails ALL FOUR gates `check_gates.py` measures**
-(systemic EROI, O:C recalcitrance, heat recovery, and the net carbon
-balance). **No gate passes. The design is not cleared for construction.**
+**Status:** ❌ **The design fails ALL FIVE gates `check_gates.py` measures**
+(systemic EROI, O:C recalcitrance, heat recovery, the net carbon balance, and
+shear decidability). **No gate passes. The design is not cleared for
+construction.**
 The numbers
 below were re-measured after the physics corrections; executing is not
 validating, so read [Known defects](#known-defects) before using any figure.
@@ -229,11 +230,11 @@ than as nitrate and phosphate salts, which is why the WATER block carries a
 |---|---|
 | Energy out (exported fuels) | 29,073 W |
 | of which surplus syngas | 1,631 W |
-| Energy in (net HTL + auxiliaries) | **775,976 W** |
+| Energy in (net HTL + auxiliaries) | **720,549 W** |
 | HTL demand after 39% recovery | 7,557 W |
-| of which lighting + auxiliaries (derived) | **768,419 W** |
+| of which lighting + auxiliaries (derived) | **713,532 W** |
 | Solar incident (excluded from both sides) | 1,600 W |
-| **EROI** | **0.0375** |
+| **EROI** | **0.0352** |
 | **Gate (> 3.5)** | **❌ FAIL — short by ~93×** |
 | Recovery needed to just pass | **unreachable by heat recovery alone** |
 
@@ -271,7 +272,7 @@ are removed rather than restated.
 **The twin no longer says "cleared for physical build".** After the physics
 corrections:
 
-* EROI **fails** (0.0375 vs 3.5), and is not reachable by heat recovery at all.
+* EROI **fails** (0.0352 vs 3.5), and is not reachable by heat recovery at all.
   It read 3.75 and passed until the lighting load stopped being asserted; see
   *The 200 W that was really 768 kW* below.
 * The **O:C recalcitrance gate fails** (0.247 vs 0.2 at the 500 °C setpoint).
@@ -286,7 +287,45 @@ corrections:
   photobioreactor emits 2.21 kg CO2e to fix 1.83 kg, a net **source** of
   +0.38 kg per kg of dry biomass (1.21x). See below.
 
-**Four of four gates fail.** Nothing here is a basis for building hardware.
+* The **shear question is undecidable** and the 50 Pa threshold behind the
+  "no shear problem" claim has no source for this organism. At the stated
+  pump power the Kolmogorov length is 51 µm against a trichome 200–500 µm
+  long: the eddies are already smaller than the filament.
+
+**Five of five gates fail.** Nothing here is a basis for building hardware.
+
+---
+
+## The six model corrections of 2026-12-27
+
+| # | What was asserted | What replaced it | Effect on the twin's output |
+|---|---|---|---|
+| 1 | µ_max = 0.35 /hr (1.98 h doubling), × up to 3 for flashing light | µ_max = 0.4 /d, a parameter, × a cardinal-temperature term, clipped; a guard rejects any doubling under 10 h | Productivity **42 → 0.70 g/L/day**, inside the measured 0.5–2 band. LED frequency now changes **nothing** at all, so the 25 Hz setpoint has no support left |
+| 2 | `kla = 0.05  # 1/s` (= 180 /h), constant in gas flow | kLa(Ug) in **1/h**, plateau above Ug ≈ 4.2 × 10⁻³ m/s, capped at 150 /h; per-second values refused | **10.86 /h** at the design geometry. Ten times the gas past the plateau changes it by 0% |
+| 3 | `fixation_eff = 0.70`, no source, no complement | CUE = 0.65 (measured 0.5–0.8) + an explicit **outgassing stream** | Cylinder needs **2.85 kg CO₂ per kg dry** against 1.83 stoichiometric — a 56% overhead. EROI 0.0375 → 0.0352 |
+| 4 | One 50 Pa lysis threshold | Kolmogorov length vs trichome geometry; **no verdict given** | λ = **51 µm** at 0.15 W/kg vs a 200–500 µm filament. New gate 5 fails on the missing measurement |
+| 5 | — | Lighting sensitivity sweep, reported not applied | **0 of 27** buildable combinations flip the sign on the EU average; 24 of 27 do on the French grid |
+| 6 | Correlations presented as validated | `VALIDATION_DATASET.md`, empty, wired to `is_calibrated()` | Four modules now print **NOT CALIBRATED** |
+
+### What item 1 did to the frequency claim
+
+With µ bounded by a measured maximum, the flashing-light enhancement
+saturates against that ceiling at **every** frequency from 1 to 100 Hz. The
+sweep is perfectly flat. The model therefore says the LED frequency changes
+nothing — not that 25 Hz is optimal, and not that it is suboptimal. Settling
+it needs point 5 of the validation dataset.
+
+### What item 5 did to the carbon conclusion
+
+| Grid | Allows | Drawn | Cut needed | Buildable combinations that flip |
+|---|---|---|---|---|
+| 19.6 gCO₂e/kWh — FR production | 93.4 kWh/kg | 112.8 | **17%** | 24 of 27 |
+| 29.0 — FR life-cycle | 63.1 | 112.8 | **44%** | 14 of 27 |
+| 210 — EU-27 | 8.7 | 112.8 | **92%** | **0 of 27** |
+
+On the European average the lighting chain is not the lever at all, even in
+the physically-allowed-but-unbuilt band up to 5.52 µmol/J. The grid is, and
+this factory does not control it.
 
 ---
 
@@ -349,10 +388,10 @@ again, and the EROI gate is allowed to fall red rather than be rescued:
 
 | | Before | After |
 |---|---|---|
-| Parasitic electrical load | 200 W (asserted) | **768,419 W** (derived) |
-| Energy IN | 7,757 W | **775,976 W** |
-| Systemic EROI | 3.75 ✅ | **0.0375 ❌** |
-| Gates passing | 1 of 4 | **0 of 4** |
+| Parasitic electrical load | 200 W (asserted) | **713,532 W** (derived, at CUE 0.65) |
+| Energy IN | 7,757 W | **720,549 W** |
+| Systemic EROI | 3.75 ✅ | **0.0352 ❌** |
+| Gates passing | 1 of 4 | **0 of 5** |
 
 Nothing was retuned to soften this and **no gate threshold was moved** — the
 3.5 target, the 0.2 O:C target and the 85% recovery target are all unchanged,

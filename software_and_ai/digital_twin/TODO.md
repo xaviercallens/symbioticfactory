@@ -44,7 +44,7 @@
 - [x] Identify critical bottleneck (heat exchanger undersized; the EROI gate
       itself read 3.75 under the one defensible definition (2.04 came from an
       indefensible one), but that 3.75 rested on a 200 W asserted LED load.
-      With the load derived from the photon budget, EROI is 0.0375 and fails.
+      With the load derived from the photon budget, EROI is 0.0352 and fails.
       The binding failure is biochar O:C 0.247 at the 500 °C setpoint)
 - [x] Add regression tests (`tests/test_digital_twin.py`) and a hard gate check (`check_gates.py`)
 - [ ] ~~Project optimized EROI (> 8.5 with 85% heat recovery)~~ — **withdrawn**: not computed by any code here

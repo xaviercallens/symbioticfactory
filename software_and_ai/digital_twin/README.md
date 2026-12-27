@@ -76,10 +76,11 @@ python -m pytest tests -q
 
 | Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
-| Systemic EROI | > 3.5 | **0.0375** (at 39% heat recovery) | ❌ |
+| Systemic EROI | > 3.5 | **0.0352** (at 39% heat recovery) | ❌ |
 | Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint | ❌ |
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
 | Net operational CO₂ | < 0 | **+0.38 kg/kg** dry at 19.6 gCO₂e/kWh | ❌ |
+| Shear question decidable | measured | **trichome length ABSENT** | ❌ |
 | Nutrient closure | not stated | N **7.4%**, P **26.6%** | ❌ |
 
 **No gate passes.** EROI read 3.75 and passed until the LED load stopped being
@@ -95,7 +96,8 @@ passed in explicitly, and embodied energy excluded. It is an operating EROI, not
 a life-cycle one. Two earlier and mutually incompatible definitions produced
 2.04 and a never-computed 8.5; both are gone.
 
-> **This does not clear anything for construction.** Two of four gates fail, and
-> the models behind the two numbers that look healthy are uncalibrated
-> correlations. See [`SIMULATION_REPORT.md`](SIMULATION_REPORT.md) for what each
+> **This does not clear anything for construction.** All five gates fail, and
+> every correlation behind the numbers is uncalibrated — see
+> [`VALIDATION_DATASET.md`](VALIDATION_DATASET.md) for the six measurements
+> that would change that. See [`SIMULATION_REPORT.md`](SIMULATION_REPORT.md) for what each
 > figure rests on.
