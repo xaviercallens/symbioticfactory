@@ -29,11 +29,11 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install numpy scipy matplotlib pandas openmdao pytest
-          # iapws is a TEST dependency, not a runtime one. The twin
-          # embeds its own dielectric table and stays numpy-only; this
-          # is here so the cross-check against IAPWS-95 actually RUNS
-          # in CI instead of skipping, which it had been doing since
-          # the test was written.
+          # iapws started as a TEST dependency here, so the cross-check
+          # against IAPWS-95 would actually RUN instead of skipping, which
+          # it had been doing since the test was written. It is now also a
+          # RUNTIME dependency: heat_exchanger_model.py imports IAPWS97 at
+          # module level. Any job that loads the flowsheet needs it.
           pip install iapws
 
       - name: Regression tests
@@ -119,6 +119,14 @@ jobs:
         run: |
           pip install --upgrade pip
           pip install numpy scipy matplotlib pandas
+          # iapws is a RUNTIME dependency of this job. check_gates.py
+          # loads the flowsheet, which loads heat_exchanger_model.py,
+          # which imports IAPWS97 at module level and refuses to fall
+          # back. Without it this job crashes in the import and
+          # evaluates NO gate, while still exiting non-zero -- so a
+          # real regression and a missing package look identical from
+          # outside. An inert gate is worse than a red one.
+          pip install iapws
 
       - name: Enforce the design gates
         run: |
