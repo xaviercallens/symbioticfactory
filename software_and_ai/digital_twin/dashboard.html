@@ -357,7 +357,7 @@
     <header class="header">
         <div class="header-content">
             <h1>🏭 Symbiotic Factory — Digital Twin Dashboard</h1>
-            <p>In-silico validation of the Water-Energy-Food-Carbon (WEFC) Biorefinery</p>
+            <p>In-silico modelling of the Water-Energy-Food-Carbon (WEFC) Biorefinery &mdash; <strong>not validated</strong></p>
             <div class="header-badges">
                 <span class="badge badge-eroi" id="eroi-badge">⚡ EROI: 3.75 — gate passes, O:C gate fails</span>
                 <span class="badge badge-twin">🖥️ Twin v1.0 — 7 Physics Engines</span>
@@ -630,37 +630,45 @@
             <div class="card-header">
                 <div class="card-icon system">🧪</div>
                 <div>
-                    <div class="card-title">Digital Twin Validation Status</div>
-                    <div class="card-subtitle">All 7 simulation engines</div>
+                    <div class="card-title">Digital Twin Execution Status</div>
+                    <div class="card-subtitle">What each phase actually is, and whether it runs</div>
                 </div>
             </div>
             <div class="status-row">
-                <span class="status-label">🚀 OpenMDAO (NASA) — EROI Optimization</span>
-                <span class="status-tag pass">✅ RUN</span>
+                <span class="status-label">🚀 OpenMDAO (NASA) — MDO wiring check</span>
+                <span class="status-tag warn">⚠️ RUNS — EROI not comparable to the flowsheet</span>
             </div>
             <div class="status-row">
-                <span class="status-label">⚙️ IDAES (DOE) — Mass/Energy Balance</span>
-                <span class="status-tag pass">✅ RUN</span>
+                <span class="status-label">⚙️ Mass/Energy Balance — plain Python, <em>not</em> IDAES</span>
+                <span class="status-tag warn">⚠️ RUNS — water loop not closed</span>
             </div>
             <div class="status-row">
-                <span class="status-label">🪐 Cantera (Caltech) — HTL Kinetics</span>
-                <span class="status-tag pass">✅ RUN</span>
+                <span class="status-label">🪐 HTL kinetics — correlation, <em>not</em> Cantera</span>
+                <span class="status-tag fail">❌ dielectric correlation misapplied</span>
             </div>
             <div class="status-row">
-                <span class="status-label">🪐 Cantera (Caltech) — Pyrolysis</span>
-                <span class="status-tag pass">✅ RUN</span>
+                <span class="status-label">🪐 Pyrolysis — correlation, <em>not</em> Cantera</span>
+                <span class="status-tag fail">❌ O:C 0.247 at the 500 °C design point</span>
             </div>
             <div class="status-row">
-                <span class="status-label">🔬 COBRApy (NIH) — Clostridium FBA</span>
-                <span class="status-tag pass">✅ RUN</span>
+                <span class="status-label">🔬 Clostridium pH curves — <em>not</em> an FBA, <em>not</em> COBRApy</span>
+                <span class="status-tag warn">⚠️ RUNS — hand-tuned Gaussians</span>
             </div>
             <div class="status-row">
-                <span class="status-label">🔬 COBRApy (NIH) — Chlorella FBA</span>
-                <span class="status-tag pass">✅ RUN</span>
+                <span class="status-label">🔬 Chlorella yield — <em>not</em> an FBA, <em>not</em> COBRApy</span>
+                <span class="status-tag warn">⚠️ RUNS — no interior optimum; 25 Hz claim retracted</span>
             </div>
             <div class="status-row">
-                <span class="status-label">🌊 DWSIM — Heat Exchanger</span>
-                <span class="status-tag fail">⚠️ 39% &lt; 85%</span>
+                <span class="status-label">🌊 Heat exchanger (ε-NTU) — <em>not</em> DWSIM</span>
+                <span class="status-tag fail">❌ 39% &lt; 85%; ≥8 m recommendation unsupported</span>
+            </div>
+            <div class="status-row">
+                <span class="status-label">💧 SUN capillary wicking</span>
+                <span class="status-tag fail">❌ MISMATCH — supply/demand 5.78</span>
+            </div>
+            <div class="status-row">
+                <span class="status-label">🌪️ OpenFOAM CFD &nbsp;·&nbsp; 🏗️ Code_Aster FEA &nbsp;·&nbsp; 💡 MEEP FDTD &nbsp;·&nbsp; 🎛️ OpenModelica</span>
+                <span class="status-tag fail">❌ STUBS — never executed</span>
             </div>
         </div>
 

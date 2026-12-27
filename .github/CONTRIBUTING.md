@@ -30,10 +30,12 @@ We are decentralizing gigaton-scale carbon removal. We need a planetary coalitio
 
 ## 🖥️ Digital Twin Contributors
 **Current Bounties:**
-* **CRITICAL:** Optimize the heat exchanger design (`04_FIRE_Simulations/heat_exchanger_model.py`) to achieve $>85\%$ thermal recovery. The current 2m concentric tube only achieves 39% — this is the primary EROI bottleneck.
-* Run OpenFOAM CFD simulations on the helical stator geometry and validate the $k_La$ mass transfer coefficient.
-* Execute the Code_Aster FEA on a real `.STEP` mesh of the 500mL Swagelok cylinder and report the Von Mises stress map.
-* Add CI/CD tests that automatically gate PRs on EROI $> 3.5$.
+* **CRITICAL:** Optimize the heat exchanger design (`04_FIRE_Simulations/heat_exchanger_model.py`) to achieve $>85\%$ thermal recovery. The current 2m concentric tube only achieves 39% — this is the primary EROI bottleneck. Note that lengthening this geometry is not enough: 8 m gives 73.6% and 10 m gives 78.2%; 85% needs roughly 17–20 m, so a different geometry or a higher $U$ is wanted.
+* **Complete the OpenFOAM case.** `02_WATER_Simulations/openfoam_setup/` is a stub holding only `controlDict`; it needs `blockMeshDict`, `fvSchemes`, `fvSolution`, `constant/*` and a `0/` field directory before it can mesh or solve. Then validate the $k_La$ mass transfer coefficient on the helical stator geometry.
+* **Make `htl_autoclave_fea.comm` run at all.** It is currently a stub: its `*` comment lines are a syntax error in a Python-based `.comm` file, and no mesh is committed. Then execute it on a real `.STEP` mesh of the 500mL Swagelok cylinder and report the Von Mises stress map.
+* ~~Add CI/CD tests that automatically gate PRs on EROI $> 3.5$.~~ **Done** — `check_gates.py` gates EROI, biochar O:C and heat recovery, and runs on every push and PR. It currently fails on all three; that is the point.
+* Replace the misapplied dielectric correlation in `htl_subcritical.py` with IAPWS/Fernández.
+* Either implement the credited solvers (Cantera, COBRApy, IDAES, MEEP) or finish relabelling the scripts as the empirical correlations they are, and drop the unused pins from `requirements.txt`.
 
 **Rules:** All simulation code must be reproducible. Use the provided `Dockerfile` for environment consistency.
 
@@ -42,14 +44,14 @@ We are decentralizing gigaton-scale carbon removal. We need a planetary coalitio
 ## 🔄 Contribution Workflow
 
 1. **Fork** the repository.
-2. **Run the Digital Twin** (`python run_digital_twin.py`) to establish your baseline.
+2. **Run the Digital Twin** (`python run_digital_twin.py --module ALL`) and the gates (`python check_gates.py`) to establish your baseline. The gate check exits 1 today — record the three numbers before you change anything.
 3. **Make your changes** (hardware, firmware, wetware, or simulation).
-4. **Re-run the Digital Twin** to verify your change doesn't break the EROI.
-5. **Open a PR** with your simulation results attached.
+4. **Re-run the twin, the gates and the tests** (`pytest software_and_ai/digital_twin/tests`). A change that moves a gated number must update `SIMULATION_REPORT.md` and the pinned values in the tests in the same PR.
+5. **Open a PR** with your simulation results attached. Do not claim a result that the code in your PR does not produce.
 
 ## ⚠️ Safety-Critical Contributions
 
 Any PR that modifies `hardware/` files in the FIRE module **must** include:
 - Updated pressure ratings and safety factors.
-- A Code_Aster FEA screenshot or report showing SF $> 1.67$.
+- A Code_Aster FEA screenshot or report showing SF $> 1.67$. **No such report exists yet** — `htl_autoclave_fea.comm` cannot run, so this requirement is currently unmeetable from this repository alone. Until it can, treat the HTL pressure figures as unverified and follow `SAFETY.md` on certified vessels.
 - Explicit review by at least 2 contributors before merge.

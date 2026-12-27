@@ -39,9 +39,10 @@ digital_twin/
 │   ├── eroi.py                   # the single EROI definition, used by both models
 │   └── idaes_master_flowsheet.py # plain-Python mass & energy balance (NOT IDAES)
 ├── 01_SUN_Simulations/
-│   └── lspr_nanoparticles.ctl    # MIT MEEP: plasmonic photon absorption FDTD
+│   ├── capillary_wicking.py      # Darcy/Washburn wicking vs evaporation
+│   └── lspr_nanoparticles.ctl    # MEEP: never run
 ├── 02_WATER_Simulations/
-│   └── openfoam_setup/           # OpenFOAM: nano-bubble CFD & vortex modeling
+│   └── openfoam_setup/           # OpenFOAM STUB: case is incomplete
 ├── 03_TERRE_Simulations/
 │   └── pyrolysis_kinetics.py     # Arrhenius correlation (NOT Cantera)
 ├── 04_FIRE_Simulations/
@@ -64,7 +65,7 @@ pip install -r requirements.txt
 # 2. Run the full Digital Twin
 python run_digital_twin.py --module ALL
 
-# 3. Run a single module simulation
+# 3. Run one module's phases: SUN | WATER | TERRE | FIRE | SYSTEM
 python run_digital_twin.py --module WATER
 
 # 4. Run the physics regression tests

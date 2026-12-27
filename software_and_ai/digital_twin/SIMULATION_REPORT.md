@@ -1,7 +1,36 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
 **Generated:** 2026-02-22, physics corrected 2026-12-27  
-**Status:** ⚠️ Numbers below are re-measured after the physics fixes. Reproduce with `python run_digital_twin.py --module ALL`.
+**Status:** ❌ **The design still fails three of its four gates.** The numbers
+below were re-measured after the physics corrections; executing is not
+validating, so read [Known defects](#known-defects) before using any figure.
+Reproduce with `python check_gates.py` (exits 1) and
+`python run_digital_twin.py --module ALL`.
+
+---
+
+<a name="known-defects"></a>
+## Known defects in this twin
+
+Defects in the simulation code, each confirmed by running it. Five of the eight
+found in the audit have since been fixed; the three that remain are the reason
+nothing in this report should be read as validation.
+
+| # | Defect | Where | State |
+|---|---|---|---|
+| 1 | Cantera, COBRApy, IDAES-PSE and MEEP are credited throughout but **never imported**. Every Python phase uses numpy only; the scripts are hand-fitted algebraic correlations. | all phases | ⚠️ **Open** — relabelled honestly, not implemented. The unused pins are gone from `requirements.txt`. |
+| 2 | The subcritical-water dielectric correlation applied Malmberg–Maryott coefficients (valid 0–100 °C, in °C) to a reduced temperature, giving ε_r = 57.7 at 300 °C instead of ≈ 20. | `04_FIRE_Simulations/htl_subcritical.py` | ✅ **Fixed** — tabulated IAPWS data in `water_dielectric.py`, ε_r = 20.7 at 300 °C/15 MPa. |
+| 3 | The heat-exchanger sweep never reached its 85% target, and `if target_idx:` would treat index 0 as "not found". | `04_FIRE_Simulations/heat_exchanger_model.py` | ✅ **Fixed** — swept to 40 m; 85% needs 14.8 m. |
+| 4 | The two system models defined EROI incompatibly (solar heat an output in one, an ignored input in the other), and neither had a heat-recovery term. | `00_Orchestrator/*.py` | ✅ **Fixed** — one definition in `eroi.py`, heat recovery an explicit parameter. |
+| 5 | The water loop was not closed: `freshwater_rate` was accepted and never used, and the accumulated mass in/out was discarded without comparison. | `idaes_master_flowsheet.py` | ✅ **Fixed** — water loop solved to a fixed point (101% closure), per-block residuals printed. |
+| 6 | `co2_dissolved = kla * V * co2_flow` did not reduce to kg/s and fixed 0.5% of the feed regardless. | `factory_mdo_model.py` (WATERModule) | ✅ **Fixed** — `kla * V * C_sat`, capped by the injection rate. |
+| 7 | Several published "optima" are sweep-boundary artefacts (LED 100 Hz, pore radius 10 nm) or have no interior optimum at all. | phases 1, 4, 5 | ⚠️ **Open** — now labelled as such in each script; the models still lack a real optimum. |
+| 8 | The OpenFOAM case and the Code_Aster FEA **cannot run**: the CFD case ships only `controlDict`, and the `.comm` file uses `*` comment lines, a syntax error in a Python-based Code_Aster script. | phases 2, 4 (non-Python) | ⚠️ **Open** — marked as stubs; completing them was out of scope. |
+
+Two further defects were found and fixed in the same pass: dry biomass was
+computed as `co2_fixed * 1.8`, the carbon ratio inverted, which inflated every
+downstream product by 3.4×; and the MDO model crashed on every run behind a
+printed success message.
 
 ---
 
@@ -32,7 +61,7 @@ water. Running there requires ≥ 21 MPa.
 
 ---
 
-## 2. Pyrolysis Kinetics (Cantera / TERRE Module)
+## 2. Pyrolysis Kinetics (empirical correlation — *not* Cantera)
 
 | Metric | Value |
 |---|---|

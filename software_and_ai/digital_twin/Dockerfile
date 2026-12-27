@@ -30,4 +30,5 @@ COPY software_and_ai/digital_twin/ /app/digital_twin/
 WORKDIR /app/digital_twin
 
 # Default: run the full digital twin
-CMD ["python", "run_digital_twin.py", "--mode", "full"]
+# --mode was never implemented; --module ALL is the real flag.
+CMD ["python", "run_digital_twin.py", "--module", "ALL"]

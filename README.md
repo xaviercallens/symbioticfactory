@@ -51,9 +51,11 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 ---
 
-## 🖥️ Digital Twin: In-Silico Validation Results
+## 🖥️ Digital Twin: In-Silico Results (gates currently FAILING)
 
-Before bending any steel, we validated the core scientific assumptions using a **multi-physics Digital Twin** built on open-source engines from NASA, DOE, Caltech, MIT, and NIH. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
+Before bending any steel, we are stress-testing the core scientific assumptions with a **Digital Twin**. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
+
+> **⚠️ Read this before trusting any number below.** The design **fails three of its four gates** (biochar O:C 0.247 vs 0.2 at the 500 °C design point; 39% heat recovery vs 85%; nitrogen closure 7.4% and phosphorus 26.6%). The systemic EROI gate passes at 3.75 — under one defensible definition, replacing two incompatible ones, of which the worse gave 2.04. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
 
 ### 📊 Digital Twin Dashboard
 
@@ -83,8 +85,8 @@ The dielectric constant of water drops from $\varepsilon_r \approx 80$ to $\vare
 
 > **Result:** At 15 MPa the sweep now stops at the 342 °C phase boundary, where the kinetic model gives complete conversion and an HHV of **32.9 MJ/kg**. Conversion rises monotonically with temperature in this model, so the hottest liquid state available is always its "best" point — that is a property of the correlation, not a design optimum.
 
-### Pyrolysis Self-Sustainability (Cantera / TERRE)
-The TLUD retort is **energetically self-sustaining** at all temperatures above $400^\circ\text{C}$. The syngas released by the pyrolysis process provides $155 \text{ MJ}$ of combustion energy against only $21 \text{ MJ}$ of endothermic demand — a $7.4\times$ energy surplus.
+### Pyrolysis Self-Sustainability (empirical correlation — *not* Cantera)
+In this model the TLUD retort is **energetically self-sustaining** at all temperatures above $400^\circ\text{C}$. The syngas released by the pyrolysis process provides $155 \text{ MJ}$ of combustion energy against only $21 \text{ MJ}$ of endothermic demand — a $7.4\times$ energy surplus.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/pyrolysis_kinetics_report.png" alt="Pyrolysis Kinetics — O:C Ratio and Energy Balance" width="700"/>
@@ -168,9 +170,11 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
     ```bash
     cd software_and_ai/digital_twin
     pip install -r requirements.txt
-    python run_digital_twin.py --module ALL
+    python run_digital_twin.py --module ALL   # runs every phase; non-zero exit if any fails
+    python check_gates.py                     # EROI / O:C / heat-recovery gates
+    pytest tests                              # regression tests
     ```
-    Validate the physics in silicon before committing to physical construction.
+    `check_gates.py` currently exits 1: the design does not meet its own gates. Fix that before committing to physical construction.
 
 5.  **Hardware & Wetware Assembly**
     Navigate to the specific module directory (e.g., `01_SUN_Desalination/`) and open its individual `README.md` to find the OpenSCAD files, build guides, and chemical synthesis protocols for that specific subsystem.
