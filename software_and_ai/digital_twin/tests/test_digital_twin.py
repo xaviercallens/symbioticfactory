@@ -133,23 +133,27 @@ def test_gate_check_measures_the_current_design_point(gates):
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_all_five_gates_currently_fail(gates):
+def test_all_six_gates_currently_fail(gates):
     """No gate passes.
 
-    Two gates were added: net operational CO2 (energy_carbon.py) and shear
-    decidability (hydrodynamic_stress.py). The EROI gate went red once the
+    Three gates have been added since this file was written: net operational
+    CO2 (energy_carbon.py), shear decidability (hydrodynamic_stress.py) and
+    char characterisation (pyrolysis_kinetics.py). The last two are not
+    thresholds on a quantity -- they fail while a measurement is absent, and
+    the only way to pass them is to take it. The EROI gate went red once the
     lighting load stopped being asserted at 200 W. No threshold was relaxed
     to get here -- see test_gate_thresholds_are_the_documented_ones.
     """
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 5
+    assert len(evaluated) == 6
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert len(failed) == 5, f"expected five failing gates, got {failed}"
+    assert len(failed) == 6, f"expected six failing gates, got {failed}"
     assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
     assert any('Net CO2' in name for name in failed)
     assert any('Shear question' in name for name in failed)
+    assert any('Char characterised' in name for name in failed)
 
 
 def test_gate_check_main_exits_nonzero_while_gates_fail(gates):
@@ -162,6 +166,7 @@ def test_gate_thresholds_are_the_documented_ones(gates):
     assert gates.RECOVERY_MIN_PCT == 85.0
     assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
     assert gates.REQUIRE_SHEAR_DECIDABLE is True
+    assert gates.REQUIRE_CHAR_CHARACTERISED is True
 
 
 # ---------------------------------------------------------------------------

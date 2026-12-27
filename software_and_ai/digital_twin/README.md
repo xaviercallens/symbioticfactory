@@ -77,7 +77,8 @@ python -m pytest tests -q
 | Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
 | Systemic EROI | > 3.5 | **0.0328** (at 39% heat recovery) | ❌ |
-| Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint | ❌ |
+| Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint, from a lignocellulosic curve; measured algal char is **0.632** | ❌ |
+| Char characterised for this feedstock | measured | **ABSENT** | ❌ |
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
 | Net operational CO₂ | < 0 | **+0.38 kg/kg** dry at 19.6 gCO₂e/kWh | ❌ |
 | Shear question decidable | measured | **trichome length ABSENT** | ❌ |

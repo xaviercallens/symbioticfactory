@@ -67,6 +67,12 @@ NET_CO2_MAX_KG_PER_KG = 0.0
 #: take it. See VALIDATION_DATASET.md, point 4.
 REQUIRE_SHEAR_DECIDABLE = True
 
+#: Gate 6: the char this kiln actually makes must have been CHARACTERISED.
+#: Not a threshold on a ratio -- a gate on a missing measurement, which fails
+#: while the O:C of hydrochar-derived algal char is unknown. The only way to
+#: pass it is to run an elemental analysis on the char.
+REQUIRE_CHAR_CHARACTERISED = True
+
 #: The pyrolysis temperature the master flowsheet actually operates at
 #: (TERREPyrolyzer(pyro_temp_C=500.0)).
 DESIGN_PYROLYSIS_TEMP_C = 500.0
@@ -92,7 +98,13 @@ def measure():
     with redirect_stdout(io.StringIO()):
         eroi = flowsheet.run_master_flowsheet()
 
-    oc_ratio = pyrolysis.oc_ratio(DESIGN_PYROLYSIS_TEMP_C, 1.0)
+    # Still the LIGNOCELLULOSIC curve, and still 0.247, so the gate's value
+    # is unchanged. What is new is that the curve now says which feedstock it
+    # describes, and it is not this one.
+    oc_ratio = pyrolysis.oc_ratio(DESIGN_PYROLYSIS_TEMP_C, 1.0,
+                                  feedstock='LIGNOCELLULOSIC')
+    algal_oc = pyrolysis.algal_oc_ratio(DESIGN_PYROLYSIS_TEMP_C)
+    algal_hc = pyrolysis.algal_hc_ratio(DESIGN_PYROLYSIS_TEMP_C)
     recovery_pct = heat_exchanger.CounterCurrentHeatExchanger().compute()['recovery_pct']
 
     # Measured on the grid the flowsheet declares it is sited on, so the gate
@@ -111,6 +123,11 @@ def measure():
         'trichome_length_measured_um': shear.TRICHOME_LENGTH_MEASURED_UM,
         'kolmogorov_length_um_at_design': float(
             shear.kolmogorov_length_um(0.15)),
+        'algal_oc_at_design': float(algal_oc),
+        'algal_hc_at_design': float(algal_hc),
+        'ipcc_permanence_fraction': pyrolysis.ipcc_permanence_fraction(algal_hc),
+        'char_is_characterised': bool(
+            pyrolysis.is_measured_for_this_feedstock()),
     }
 
 
@@ -132,6 +149,9 @@ def evaluate(measured):
         ("Shear question decidable (trichome length measured)",
          "measured" if measured['shear_is_decidable'] else "ABSENT",
          measured['shear_is_decidable'] or not REQUIRE_SHEAR_DECIDABLE),
+        ("Char characterised (O:C measured for this feedstock)",
+         "MEASURED" if measured['char_is_characterised'] else "ABSENT",
+         measured['char_is_characterised'] or not REQUIRE_CHAR_CHARACTERISED),
     ]
 
 
@@ -177,6 +197,26 @@ def main():
           f"gCO2e/kWh; no national grid we are aware of is below it, and "
           f"neither is\n  dedicated utility PV at ~41 gCO2e/kWh life-cycle.")
     print("=" * 70)
+    if not measured['char_is_characterised']:
+        tier = measured['ipcc_permanence_fraction']
+        print(f"  Gate 2 reports {measured['oc_ratio']:.3f} from a curve fitted to "
+              f"nothing, whose shape\n"
+              f"  belongs to LIGNOCELLULOSIC biochar. This kiln is fed hydrochar "
+              f"from the HTL\n"
+              f"  of microalgae, and the nearest measured ALGAL char at "
+              f"{DESIGN_PYROLYSIS_TEMP_C:.0f} °C is "
+              f"{measured['algal_oc_at_design']:.3f}\n"
+              f"  -- {measured['algal_oc_at_design'] / measured['oc_ratio']:.1f}x "
+              f"higher (Amrullah et al. 2022, doi:10.3390/su14063233).\n"
+              f"  Gate 6 fails because nobody has measured THIS char. Note also "
+              f"that the IPCC\n"
+              f"  2019 Refinement keys permanence on H:Corg, not O:C: at that "
+              f"char's H:C of\n"
+              f"  {measured['algal_hc_at_design']:.3f} it qualifies for "
+              f"{'NO tier at all' if tier is None else f'the {tier:.1f} tier'}, "
+              f"a harsher verdict than\n"
+              f"  gate 2's. This twin computes neither H:C nor organic carbon.")
+        print("=" * 70)
 
     failures = [name for name, _value, passed in gates if not passed]
     if failures:

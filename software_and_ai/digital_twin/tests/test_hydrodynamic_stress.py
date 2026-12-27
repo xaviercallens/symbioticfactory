@@ -185,16 +185,17 @@ def test_a_fifth_gate_fails_on_the_missing_measurement(gates):
     assert shear_gates[0][1] == "ABSENT"
 
 
-def test_all_five_gates_fail_and_no_threshold_moved(gates):
+def test_all_gates_fail_and_no_threshold_moved(gates):
     assert gates.EROI_MIN == 3.5
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
     assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
+    assert gates.REQUIRE_SHEAR_DECIDABLE is True
 
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 5
+    assert len(evaluated) == 6
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert len(failed) == 5, f"expected five failing gates, got {failed}"
+    assert len(failed) == 6, f"expected six failing gates, got {failed}"
     assert gates.main() == 1
 
 

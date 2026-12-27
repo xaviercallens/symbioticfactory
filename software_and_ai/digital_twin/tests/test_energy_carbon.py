@@ -484,7 +484,7 @@ def test_carbon_gate_is_added_and_fails(gates):
 
 
 def test_no_gate_threshold_was_relaxed_and_none_passes(gates):
-    """The thresholds are untouched; all four gates are red.
+    """The thresholds are untouched; all six gates are red.
 
     This is the test that would catch someone "fixing" the design by moving
     a number. The EROI gate went red because the lighting load was corrected
@@ -495,13 +495,16 @@ def test_no_gate_threshold_was_relaxed_and_none_passes(gates):
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
     assert gates.NET_CO2_MAX_KG_PER_KG == 0.0
+    assert gates.REQUIRE_SHEAR_DECIDABLE is True
+    assert gates.REQUIRE_CHAR_CHARACTERISED is True
 
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 5
+    assert len(evaluated) == 6
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert len(failed) == 5, f"expected five failing gates, got {failed}"
+    assert len(failed) == 6, f"expected six failing gates, got {failed}"
     assert any('EROI' in name for name in failed)
     assert any('Shear question' in name for name in failed)
+    assert any('Char characterised' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
     assert any('Net CO2' in name for name in failed)
