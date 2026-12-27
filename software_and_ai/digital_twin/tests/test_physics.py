@@ -258,7 +258,9 @@ def test_water_stream_is_actually_used(flowsheet):
 
 def test_full_flowsheet_closes_and_reports_eroi(flowsheet):
     eroi_value = flowsheet.run_master_flowsheet(verbose=False)
-    assert eroi_value == pytest.approx(3.75, abs=0.05)
+    # 3.75 until the ethanol stream was sized from catalyst mass rather than
+    # asserted as 30% of the exhaust. See photocatalysis.py.
+    assert eroi_value == pytest.approx(3.28, abs=0.05)
     # Measured at the exchanger's real 39% effectiveness, not at a target.
     assert flowsheet.run_master_flowsheet(heat_recovery_fraction=0.0,
                                           verbose=False) < eroi_value

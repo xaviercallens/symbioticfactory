@@ -12,15 +12,18 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
     not met.
 
 Several assertions below deliberately pin the measured design point (EROI
-3.75, O:C 0.247, 39% recovery). Two of those three are BAD. When the physics
-changes these tests are expected to fail -- update them together with the
-model, and never by loosening the gate.
+3.28, O:C 0.247, 39% recovery). All three are BAD. When the physics changes
+these tests are expected to fail -- update them together with the model, and
+never by loosening the gate.
 
 The EROI figure was 2.04 when this file was written, under an EROI definition
 that counted absorbed sunlight as an energy output and applied no heat
 recovery. The physics fixes replaced it with a single defensible definition
-(00_Orchestrator/eroi.py), which gives 3.75 and passes. That gate now passes;
-the other two still fail.
+(00_Orchestrator/eroi.py), which gave 3.75 and passed. It is now 3.28 and
+fails, because the ethanol stream that was carrying it came from "30% of
+exhaust CO2" -- a conversion with no source and the wrong dimensions, now
+computed from catalyst mass by photocatalysis.py and therefore zero while no
+catalyst inventory is specified. No threshold was moved.
 
 Run: pytest software_and_ai/digital_twin/tests
 """
@@ -119,17 +122,24 @@ def test_missing_phase_script_makes_main_exit_nonzero(orchestrator, tmp_path, mo
 def test_gate_check_measures_the_current_design_point(gates):
     measured = gates.measure()
     # Current design point -- see SIMULATION_REPORT.md.
-    assert measured['eroi'] == pytest.approx(3.75, abs=0.01)
+    assert measured['eroi'] == pytest.approx(3.28, abs=0.01)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_two_of_the_three_gates_currently_fail(gates):
+def test_all_three_gates_currently_fail(gates):
+    """EROI joined the other two once the ethanol stream was sized.
+
+    It was passing at 3.75 on an ethanol output derived from "30% of exhaust
+    CO2". With CO production computed from catalyst mass -- and no catalyst
+    specified -- the stream is zero and EROI is 3.28 against the unchanged
+    3.5 threshold.
+    """
     evaluated = gates.evaluate(gates.measure())
     assert len(evaluated) == 3
     failed = [name for name, _value, passed in evaluated if not passed]
-    # EROI passes at 3.75; recalcitrance and thermal recovery do not.
-    assert len(failed) == 2, f"expected two failing gates, got {failed}"
+    assert len(failed) == 3, f"expected three failing gates, got {failed}"
+    assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
 

@@ -179,7 +179,7 @@ exchanger), or some combination.
 | Wet Biomass Produced | **45.40** | 151.20 |
 | Process water demand | **38.59** | not tracked |
 | **Bio-Crude Output** | **2.38** | 7.94 |
-| **Ethanol Output** | **0.44** | 0.44 |
+| **Ethanol Output** | **0.00** | 0.44 |
 | **Biochar Carbon Sink** | **0.23** | 0.77 |
 
 **Why the biomass fell by 3.4×:** the flowsheet multiplied fixed CO₂ by 1.8 to
@@ -229,7 +229,7 @@ than as nitrate and phosphate salts, which is why the WATER block carries a
 | Energy in (net HTL + auxiliaries) | 7,757 W |
 | HTL demand after 39% recovery | 7,557 W |
 | Solar incident (excluded from both sides) | 1,600 W |
-| **EROI** | **3.75** |
+| **EROI** | **3.28** |
 | **Gate (> 3.5)** | **✅ PASS** |
 | Recovery needed to just pass | **34.5%** |
 
@@ -267,7 +267,7 @@ are removed rather than restated.
 **The twin no longer says "cleared for physical build".** After the physics
 corrections:
 
-* EROI **passes** (3.75 vs 3.5) — the headline bottleneck was an artefact of the
+* EROI **fails** (3.28 vs 3.5). It passed at 3.75 while the ethanol stream came from an asserted 30% CO₂→CO conversion; sized from catalyst mass, that stream is zero. The earlier headline bottleneck was separately an artefact of the
   EROI definition, not of the hardware.
 * The **O:C recalcitrance gate fails** (0.247 vs 0.2 at the 500 °C setpoint).
 * **Recovery is 39%** against an 85% design target, needing 14.8 m of exchanger.

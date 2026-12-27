@@ -38,6 +38,8 @@ def load_and_run(module_path, func_name):
 SIMULATIONS = [
     ("Phase 2A: SUN — Capillary Wicking vs Evaporation",
      "01_SUN_Simulations/capillary_wicking.py", "run_simulation", ["ALL", "SUN"]),
+    ("Phase 2P: FIRE — Photocatalytic CO2 -> CO, sized by catalyst mass",
+     "00_Orchestrator/photocatalysis.py", "run_simulation", ["ALL", "FIRE"]),
     ("Phase 3A: FIRE — HTL Subcritical Thermodynamics",
      "04_FIRE_Simulations/htl_subcritical.py", "run_htl_simulation", ["ALL", "FIRE"]),
     ("Phase 3B: TERRE — Pyrolysis Kinetics",
