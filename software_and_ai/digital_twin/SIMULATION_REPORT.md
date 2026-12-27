@@ -183,7 +183,7 @@ exchanger), or some combination.
 | Wet Biomass Produced | **45.40** | 151.20 |
 | Process water demand | **38.59** | not tracked |
 | **Bio-Crude Output** | **2.38** | 7.94 |
-| **Ethanol Output** | **0.44** | 0.44 |
+| **Ethanol Output** | **0.00** | 0.44 |
 | **Biochar Carbon Sink** | **0.23** | 0.77 |
 
 **Why the biomass fell by 3.4×:** the flowsheet multiplied fixed CO₂ by 1.8 to
@@ -234,7 +234,7 @@ than as nitrate and phosphate salts, which is why the WATER block carries a
 | HTL demand after 39% recovery | 7,557 W |
 | of which lighting + auxiliaries (derived) | **713,532 W** |
 | Solar incident (excluded from both sides) | 1,600 W |
-| **EROI** | **0.0352** |
+| **EROI** | **0.0328** |
 | **Gate (> 3.5)** | **❌ FAIL — short by ~93×** |
 | Recovery needed to just pass | **unreachable by heat recovery alone** |
 
@@ -272,7 +272,7 @@ are removed rather than restated.
 **The twin no longer says "cleared for physical build".** After the physics
 corrections:
 
-* EROI **fails** (0.0352 vs 3.5), and is not reachable by heat recovery at all.
+* EROI **fails** (0.0328 vs 3.5), and is not reachable by heat recovery at all.
   It read 3.75 and passed until the lighting load stopped being asserted; see
   *The 200 W that was really 768 kW* below.
 * The **O:C recalcitrance gate fails** (0.247 vs 0.2 at the 500 °C setpoint).
@@ -390,7 +390,7 @@ again, and the EROI gate is allowed to fall red rather than be rescued:
 |---|---|---|
 | Parasitic electrical load | 200 W (asserted) | **713,532 W** (derived, at CUE 0.65) |
 | Energy IN | 7,757 W | **720,549 W** |
-| Systemic EROI | 3.75 ✅ | **0.0352 ❌** |
+| Systemic EROI | 3.75 ✅ | **0.0328 ❌** |
 | Gates passing | 1 of 4 | **0 of 5** |
 
 Nothing was retuned to soften this and **no gate threshold was moved** — the

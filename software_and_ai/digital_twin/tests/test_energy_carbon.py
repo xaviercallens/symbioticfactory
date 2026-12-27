@@ -402,21 +402,23 @@ def test_the_old_asserted_load_is_kept_only_for_reporting(flowsheet):
 
 
 def test_eroi_collapsed_and_the_gate_was_not_relaxed(flowsheet, carbon):
-    """EROI 3.75 -> 0.0352 because energy IN went up ~100x.
+    """EROI 3.75 -> 0.0328 because energy IN went up ~100x.
 
     The lighting term was understated ~3842x; EROI is not short by 3842x
     because the HTL thermal demand, not the parasitic load, used to dominate
     energy IN. Both figures are pinned so neither can be quietly restated.
     """
     eroi = flowsheet.run_master_flowsheet(verbose=False)
-    assert eroi == pytest.approx(0.0352, abs=0.0005)
+    assert eroi == pytest.approx(0.0328, abs=0.0005)
     assert eroi < 3.5, "the EROI gate must report red"
 
     water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
     water.compute(1.0, 1.0)
     understatement = water.energy_in_W / flowsheet.LEGACY_ASSERTED_PARASITIC_W
     assert understatement == pytest.approx(3568.0, rel=0.01)
-    assert 3.75 / eroi == pytest.approx(107.0, rel=0.02)
+    # 107x against the lighting load alone; 114x once the ethanol stream
+    # was also sized by catalyst mass (test_photocatalysis.py).
+    assert 3.75 / eroi == pytest.approx(114.3, rel=0.02)
 
 
 def test_the_eroi_gate_is_unreachable_by_heat_recovery_alone(flowsheet):

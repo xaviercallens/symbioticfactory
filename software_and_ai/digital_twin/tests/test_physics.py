@@ -265,10 +265,11 @@ def test_full_flowsheet_closes_and_reports_eroi(flowsheet):
     and EROI went down by the same factor. The gate was NOT relaxed.
     """
     eroi_value = flowsheet.run_master_flowsheet(verbose=False)
-    # 0.0375 until the carbon utilization efficiency replaced the asserted
-    # 0.70 fixation efficiency; at CUE 0.65 there is less biomass, so less
-    # lighting load and less HTL demand, and EROI lands at 0.0352.
-    assert eroi_value == pytest.approx(0.0352, abs=0.0005)
+    # 0.0352 until the ethanol stream was sized from catalyst mass rather
+    # than asserted as 30% of the exhaust: that stream was 3,605 W of the
+    # exported energy, and with no catalyst inventory specified it is zero.
+    # See photocatalysis.py.
+    assert eroi_value == pytest.approx(0.0328, abs=0.0005)
     # Measured at the exchanger's real 39% effectiveness, not at a target.
     assert flowsheet.run_master_flowsheet(heat_recovery_fraction=0.0,
                                           verbose=False) < eroi_value

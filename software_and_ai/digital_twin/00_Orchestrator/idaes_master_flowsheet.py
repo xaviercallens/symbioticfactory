@@ -41,6 +41,7 @@ def _load(relative_to_twin, name):
 
 
 _eroi = _load("00_Orchestrator/eroi.py", "sf_eroi")
+_photo = _load("00_Orchestrator/photocatalysis.py", "sf_photocatalysis")
 _hx = _load("04_FIRE_Simulations/heat_exchanger_model.py", "sf_heat_exchanger")
 _carbon = _load("00_Orchestrator/energy_carbon.py", "sf_energy_carbon")
 _kla = _load("02_WATER_Simulations/kla_correlation.py", "sf_kla")
@@ -317,11 +318,17 @@ class WATERCycloreactor(UnitBlock):
 class FIREBiorefinery(UnitBlock):
     """Module IV: Wet Biomass → Bio-crude + Ethanol + Hydrochar."""
 
-    def __init__(self, htl_temp_C=300.0):
+    def __init__(self, htl_temp_C=300.0, photocatalyst_mass_kg=None,
+                 photocatalyst_activity_umol_g_h=None):
         super().__init__("FIRE")
         self.htl_temp = htl_temp_C
         self.crude_yield_frac = 0.35
         self.ethanol_yield_per_co = 0.27
+        #: Photocatalyst inventory, kg. None means NOT SPECIFIED, which is the
+        #: state of this project: the protocol gives 0.5 g of Ag/WO3 paint on
+        #: a jar wall and no activity at all. See photocatalysis.py.
+        self.photocatalyst_mass_kg = photocatalyst_mass_kg
+        self.photocatalyst_activity_umol_g_h = photocatalyst_activity_umol_g_h
 
     def compute(self, biomass_wet_kg_s, co2_exhaust_kg_s):
         dry_mass = biomass_wet_kg_s * (1.0 - ALGAE_COMPOSITION['moisture'])
@@ -340,7 +347,20 @@ class FIREBiorefinery(UnitBlock):
         # Wood-Ljungdahl: 6 CO + 3 H2O → C2H5OH + 4 CO2, i.e. per kg of CO
         # consumed, 0.274 kg ethanol, 1.048 kg CO2 back out and 0.321 kg of
         # water in. Tracking those closes the carbon side of the block.
-        co_produced = co2_exhaust_kg_s * 0.30
+        # WAS `co_produced = co2_exhaust_kg_s * 0.30`. That 30% had no
+        # source and the wrong DIMENSIONS: CO production scales with catalyst
+        # mass and a measured activity in umol/g/h, not with a fraction of the
+        # exhaust, so the old form gave the same answer for half a gram of
+        # paint and for a hall full of the stuff. It is now computed from the
+        # inventory, which this project does not specify -- so it is zero, and
+        # photocatalysis.py says at what catalyst mass it would not be.
+        co_produced = _photo.co_production_rate_kg_s(
+            self.photocatalyst_mass_kg,
+            self.photocatalyst_activity_umol_g_h
+            or _photo.ACTIVITY_UMOL_G_H[_photo.MOST_FAVOURABLE_KEY],
+        ) if _photo.is_specified(self.photocatalyst_mass_kg) else 0.0
+        self.photocatalyst_is_specified = _photo.is_specified(
+            self.photocatalyst_mass_kg)
         co2_unconverted = co2_exhaust_kg_s - co_produced
         ethanol = co_produced * self.ethanol_yield_per_co
         co2_from_fermentation = co_produced * (4 * 44.01) / (6 * 28.01)

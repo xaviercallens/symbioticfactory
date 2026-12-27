@@ -76,7 +76,7 @@ python -m pytest tests -q
 
 | Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
-| Systemic EROI | > 3.5 | **0.0352** (at 39% heat recovery) | ❌ |
+| Systemic EROI | > 3.5 | **0.0328** (at 39% heat recovery) | ❌ |
 | Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint | ❌ |
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
 | Net operational CO₂ | < 0 | **+0.38 kg/kg** dry at 19.6 gCO₂e/kWh | ❌ |
