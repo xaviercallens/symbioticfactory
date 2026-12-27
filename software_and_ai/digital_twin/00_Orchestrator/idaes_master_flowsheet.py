@@ -45,6 +45,8 @@ _photo = _load("00_Orchestrator/photocatalysis.py", "sf_photocatalysis")
 _hx = _load("04_FIRE_Simulations/heat_exchanger_model.py", "sf_heat_exchanger")
 _carbon = _load("00_Orchestrator/energy_carbon.py", "sf_energy_carbon")
 _kla = _load("02_WATER_Simulations/kla_correlation.py", "sf_kla")
+_nutrients = _load("02_WATER_Simulations/nutrient_recovery.py",
+                   "sf_nutrient_recovery")
 
 #: Fraction of the process water leaving HTL that is recovered and returned to
 #: the cycloreactor. An assumption, not a measurement.
@@ -329,8 +331,13 @@ class FIREBiorefinery(UnitBlock):
         #: a jar wall and no activity at all. See photocatalysis.py.
         self.photocatalyst_mass_kg = photocatalyst_mass_kg
         self.photocatalyst_activity_umol_g_h = photocatalyst_activity_umol_g_h
+        #: Fold dilution the HTL liquor needs before algae will grow
+        #: in it. Caps the DIRECT recycle route only; struvite is a
+        #: solid and is dosed independently of it.
+        self.aqueous_dilution_fold = 100.0
 
-    def compute(self, biomass_wet_kg_s, co2_exhaust_kg_s):
+    def compute(self, biomass_wet_kg_s, co2_exhaust_kg_s,
+                n_demand_kg_s=0.0, p_demand_kg_s=0.0):
         dry_mass = biomass_wet_kg_s * (1.0 - ALGAE_COMPOSITION['moisture'])
 
         # HTL Products
@@ -339,9 +346,31 @@ class FIREBiorefinery(UnitBlock):
         hydrochar = dry_mass * 0.15
         htl_gas = dry_mass * 0.10
 
-        # Nutrient recovery from aqueous phase
-        n_recycled = aqueous_phase * 0.06  # ~60% N ends up in aqueous
-        p_recycled = aqueous_phase * 0.03
+        # Nutrient recovery from the aqueous phase.
+        #
+        # This was `aqueous_phase * 0.06` and `* 0.03`: two asserted
+        # coefficients applied to a STREAM MASS, with a comment reading
+        # "~60% N ends up in aqueous" beside a 0.06. There was no recovery
+        # step at all -- the culture was credited with everything the
+        # flowsheet decided was dissolved in the liquor.
+        #
+        # Now: partition into the aqueous phase, then RECOVER from it. The
+        # closures are shares of demand, so in a steady loop the nutrient
+        # entering the liquor is what the culture took up. See
+        # nutrient_recovery.py; the nitrogen ceiling there is stoichiometric.
+        self.n_closure, self.p_closure = _nutrients.as_built_closures(
+            self.aqueous_dilution_fold)
+        #: What a struvite unit WOULD buy. Reported, never credited: this
+        #: design specifies no such vessel.
+        self.p_closure_with_struvite = _nutrients.phosphorus_closure()
+        self.n_closure_with_struvite = _nutrients.combined_nitrogen_closure(
+            self.aqueous_dilution_fold, self.p_closure_with_struvite)
+        p_recycled = p_demand_kg_s * self.p_closure
+        n_recycled = n_demand_kg_s * self.n_closure
+        self.struvite_kg_s = (p_recycled
+                              * _nutrients.struvite_mass_per_kg_phosphorus())
+        self.magnesium_demand_kg_s = (
+            p_recycled * _nutrients.magnesium_per_kg_phosphorus())
 
         # Z-Scheme: CO2 → CO → Ethanol.
         # Wood-Ljungdahl: 6 CO + 3 H2O → C2H5OH + 4 CO2, i.e. per kg of CO
@@ -463,7 +492,8 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     recycled_water = 0.0
     for _ in range(25):
         biomass, co2_ex, n_demand, p_demand = water.compute(fw, recycled_water)
-        hydrochar, n_recycled, p_recycled = fire.compute(biomass, co2_ex)
+        hydrochar, n_recycled, p_recycled = fire.compute(
+        biomass, co2_ex, n_demand_kg_s=n_demand, p_demand_kg_s=p_demand)
         if abs(fire.water_recycled - recycled_water) < 1e-9:
             break
         recycled_water = fire.water_recycled
@@ -539,8 +569,15 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     else:
         say(f"  → the gate needs {needed*100:.1f}% heat recovery "
             f"(the exchanger gives {heat_recovery_fraction*100:.0f}%)")
-    say(f"  N Recycling Closure:   {n_closure:.1f}%")
+    say(f"  N Recycling Closure:   {n_closure:.1f}%  "
+        f"(struvite ceiling "
+        f"{_nutrients.max_nitrogen_closure_from_struvite()*100:.2f}%)")
     say(f"  P Recycling Closure:   {p_closure:.1f}%")
+    say(f"  → no nutrient recovery unit is specified; with struvite "
+        f"precipitation these")
+    say(f"    would be N {fire.n_closure_with_struvite*100:.1f}%, "
+        f"P {fire.p_closure_with_struvite*100:.1f}%, needing "
+        f"{_nutrients.magnesium_per_kg_phosphorus():.2f} kg Mg per kg P.")
     say(f"  Water Closure:         {water.water_closure*100:.1f}%")
     say(f"  Biochar production:    {biochar*3600:.4f} kg/hr")
 

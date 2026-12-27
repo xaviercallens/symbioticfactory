@@ -107,10 +107,29 @@ def test_saturation_temperatures(dielectric):
     assert dielectric.saturation_temperature(25.0) is None  # above P_crit
 
 
+#: Worst absolute deviation of the embedded table from IAPWS-95, measured
+#: over the 114 liquid-phase points this test compares, with iapws 1.5.5 on
+#: CPython 3.11.15. The bound below is set from this rather than guessed.
+MEASURED_WORST_DEVIATION_FROM_IAPWS = 0.005
+
+#: The bound. 10x the measured worst, to tolerate version-to-version drift in
+#: the reference implementation without going slack. It was 1.0, which the
+#: table beat by a factor of 200 -- a bound that loose would not have caught a
+#: table with a real error in it.
+MAX_DEVIATION_FROM_IAPWS = 0.05
+
+
 def test_cross_check_against_iapws_reference(dielectric):
-    """Independent check against the reference implementation, if present."""
+    """Independent check against the reference implementation.
+
+    iapws is installed in CI, so this RUNS there. It had been skipping in
+    every CI run since it was written, which made it a cross-check in name
+    only. importorskip is kept so a developer without the package can still
+    run the suite, but it is no longer how this behaves where it matters.
+    """
     iapws = pytest.importorskip("iapws", reason="iapws is not installed")
     worst = 0.0
+    compared = 0
     for p in (10.0, 12.5, 15.0, 17.5, 20.0, 25.0):
         for t in range(160, 370, 10):
             try:
@@ -120,8 +139,14 @@ def test_cross_check_against_iapws_reference(dielectric):
             state = iapws.IAPWS95(T=t + 273.15, P=p)
             if not state.phase.endswith('iquid'):
                 continue
+            compared += 1
             worst = max(worst, abs(ours - state.epsilon))
-    assert worst < 1.0, f"worst deviation from IAPWS is {worst:.2f}"
+    assert compared > 100, (
+        f"only {compared} liquid-phase points were compared; a cross-check "
+        f"over a handful of points is not much of one")
+    assert worst < MAX_DEVIATION_FROM_IAPWS, (
+        f"worst deviation from IAPWS is {worst:.4f} over {compared} points, "
+        f"against a bound of {MAX_DEVIATION_FROM_IAPWS}")
 
 
 def test_old_broken_correlation_is_gone():

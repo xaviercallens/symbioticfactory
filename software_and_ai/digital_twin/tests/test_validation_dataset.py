@@ -55,13 +55,26 @@ def test_the_dataset_exists(dataset_text):
 def test_it_is_still_empty_and_says_so(dataset_text):
     """When this fails because a row was filled, fill in the module too.
 
-    Eight rows, not six: organic carbon and inorganic (carbonate) carbon were
-    added when it emerged that the twin reports H:C against TOTAL carbon
-    while every permanence framework specifies H:Corg. Rows were added
-    because a measurement was found to be missing, not because any was taken.
+    Thirteen rows, not six, and all still empty. Five cover the nutrient
+    loop, of which the phosphorus partition decides whether the published
+    88.6% closure can stand. Two cover organic and inorganic carbon, added
+    when it emerged that the twin reports H:C against TOTAL carbon while
+    every permanence framework specifies H:Corg. Every one was added because
+    a measurement was found to be missing, never because one was taken.
     """
     assert "**Status: EMPTY.**" in dataset_text
-    assert dataset_text.count("*(empty)*") == 8
+    assert dataset_text.count("*(empty)*") == 13
+
+
+def test_the_nutrient_rows_name_what_no_measurement_can_rescue(dataset_text):
+    """The nitrogen ceiling is stoichiometric, so the file says so.
+
+    Someone reading a list of pending measurements could reasonably assume
+    every gap is one measurement away from closing. One of them is not.
+    """
+    assert "No measurement can rescue the nitrogen claim" in dataset_text
+    assert "6.25%" in dataset_text
+    assert "95.5%" in dataset_text
 
 
 def test_the_organic_carbon_rows_say_which_way_the_error_runs(dataset_text):

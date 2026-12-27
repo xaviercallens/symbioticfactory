@@ -23,6 +23,17 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from pathlib import Path as _Path
+
+#: The twin's directory, so the chart lands beside the other reports whatever
+#: the working directory happens to be. It used to be a bare relative path,
+#: which meant the chart was written wherever the caller stood: correct when
+#: run from the twin directory, into the REPOSITORY ROOT when the test suite
+#: imported the module from there. That is why the committed charts drifted
+#: out of date -- regenerating them only worked if you happened to be in the
+#: right directory -- and why an untracked copy kept appearing at the root.
+_REPORT_DIR = _Path(__file__).resolve().parent.parent
+
 
 
 # =============================================================================
@@ -164,7 +175,7 @@ def run_simulation():
     axes[1].grid(True, alpha=0.3)
 
     plt.tight_layout()
-    plt.savefig('capillary_wicking_report.png', dpi=150)
+    plt.savefig(_REPORT_DIR / 'capillary_wicking_report.png', dpi=150)
     print(f"\n  📊 Report saved to: capillary_wicking_report.png")
 
     return optimal_pore
