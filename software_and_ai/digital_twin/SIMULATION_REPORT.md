@@ -1,7 +1,11 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
 **Generated:** 2026-02-22, physics corrected 2026-12-27  
-**Status:** ❌ **The design still fails three of its four gates.** The numbers
+**Status:** ❌ **The design fails ALL FIVE gates `check_gates.py` measures**
+(systemic EROI, O:C recalcitrance, heat recovery, the net carbon balance, and
+shear decidability). **No gate passes. The design is not cleared for
+construction.**
+The numbers
 below were re-measured after the physics corrections; executing is not
 validating, so read [Known defects](#known-defects) before using any figure.
 Reproduce with `python check_gates.py` (exits 1) and
@@ -226,12 +230,13 @@ than as nitrate and phosphate salts, which is why the WATER block carries a
 |---|---|
 | Energy out (exported fuels) | 29,073 W |
 | of which surplus syngas | 1,631 W |
-| Energy in (net HTL + auxiliaries) | 7,757 W |
+| Energy in (net HTL + auxiliaries) | **720,549 W** |
 | HTL demand after 39% recovery | 7,557 W |
+| of which lighting + auxiliaries (derived) | **713,532 W** |
 | Solar incident (excluded from both sides) | 1,600 W |
-| **EROI** | **3.75** |
-| **Gate (> 3.5)** | **✅ PASS** |
-| Recovery needed to just pass | **34.5%** |
+| **EROI** | **0.0352** |
+| **Gate (> 3.5)** | **❌ FAIL — short by ~93×** |
+| Recovery needed to just pass | **unreachable by heat recovery alone** |
 
 **What changed.** The repository had two incompatible EROI definitions. The one
 that produced **2.04** counted 1,472 W of *absorbed sunlight* as an energy
@@ -267,8 +272,9 @@ are removed rather than restated.
 **The twin no longer says "cleared for physical build".** After the physics
 corrections:
 
-* EROI **passes** (3.75 vs 3.5) — the headline bottleneck was an artefact of the
-  EROI definition, not of the hardware.
+* EROI **fails** (0.0352 vs 3.5), and is not reachable by heat recovery at all.
+  It read 3.75 and passed until the lighting load stopped being asserted; see
+  *The 200 W that was really 768 kW* below.
 * The **O:C recalcitrance gate fails** (0.247 vs 0.2 at the 500 °C setpoint).
 * **Recovery is 39%** against an 85% design target, needing 14.8 m of exchanger.
 * **Nutrient closure fails** (N 7.4%, P 26.6%).
@@ -277,5 +283,125 @@ corrections:
   validate. No CFD, FEA, FBA or chemical-kinetics engine runs anywhere in this
   repository.
 
-Two of four gates fail and the models behind the two that pass are uncalibrated.
-Nothing here is a basis for building hardware.
+* The **net carbon balance fails**: on RTE's 19.6 gCO2e/kWh the LED
+  photobioreactor emits 2.21 kg CO2e to fix 1.83 kg, a net **source** of
+  +0.38 kg per kg of dry biomass (1.21x). See below.
+
+* The **shear question is undecidable** and the 50 Pa threshold behind the
+  "no shear problem" claim has no source for this organism. At the stated
+  pump power the Kolmogorov length is 51 µm against a trichome 200–500 µm
+  long: the eddies are already smaller than the filament.
+
+**Five of five gates fail.** Nothing here is a basis for building hardware.
+
+---
+
+## The six model corrections of 2026-12-27
+
+| # | What was asserted | What replaced it | Effect on the twin's output |
+|---|---|---|---|
+| 1 | µ_max = 0.35 /hr (1.98 h doubling), × up to 3 for flashing light | µ_max = 0.4 /d, a parameter, × a cardinal-temperature term, clipped; a guard rejects any doubling under 10 h | Productivity **42 → 0.70 g/L/day**, inside the measured 0.5–2 band. LED frequency now changes **nothing** at all, so the 25 Hz setpoint has no support left |
+| 2 | `kla = 0.05  # 1/s` (= 180 /h), constant in gas flow | kLa(Ug) in **1/h**, plateau above Ug ≈ 4.2 × 10⁻³ m/s, capped at 150 /h; per-second values refused | **10.86 /h** at the design geometry. Ten times the gas past the plateau changes it by 0% |
+| 3 | `fixation_eff = 0.70`, no source, no complement | CUE = 0.65 (measured 0.5–0.8) + an explicit **outgassing stream** | Cylinder needs **2.85 kg CO₂ per kg dry** against 1.83 stoichiometric — a 56% overhead. EROI 0.0375 → 0.0352 |
+| 4 | One 50 Pa lysis threshold | Kolmogorov length vs trichome geometry; **no verdict given** | λ = **51 µm** at 0.15 W/kg vs a 200–500 µm filament. New gate 5 fails on the missing measurement |
+| 5 | — | Lighting sensitivity sweep, reported not applied | **0 of 27** buildable combinations flip the sign on the EU average; 24 of 27 do on the French grid |
+| 6 | Correlations presented as validated | `VALIDATION_DATASET.md`, empty, wired to `is_calibrated()` | Four modules now print **NOT CALIBRATED** |
+
+### What item 1 did to the frequency claim
+
+With µ bounded by a measured maximum, the flashing-light enhancement
+saturates against that ceiling at **every** frequency from 1 to 100 Hz. The
+sweep is perfectly flat. The model therefore says the LED frequency changes
+nothing — not that 25 Hz is optimal, and not that it is suboptimal. Settling
+it needs point 5 of the validation dataset.
+
+### What item 5 did to the carbon conclusion
+
+| Grid | Allows | Drawn | Cut needed | Buildable combinations that flip |
+|---|---|---|---|---|
+| 19.6 gCO₂e/kWh — FR production | 93.4 kWh/kg | 112.8 | **17%** | 24 of 27 |
+| 29.0 — FR life-cycle | 63.1 | 112.8 | **44%** | 14 of 27 |
+| 210 — EU-27 | 8.7 | 112.8 | **92%** | **0 of 27** |
+
+On the European average the lighting chain is not the lever at all, even in
+the physically-allowed-but-unbuilt band up to 5.52 µmol/J. The grid is, and
+this factory does not control it.
+
+---
+
+## Electricity and carbon of the LED photobioreactor
+
+`00_Orchestrator/energy_carbon.py`, new in this change, computes the
+reactor's electricity from three separate parameters — luminaire photon
+efficacy (3.2 µmol/J at the fixture), biomass yield on light (1.0 g dry
+biomass per mol PAR photons) and an auxiliary load factor (×1.3) — instead of
+one lumped efficiency, and takes **grid carbon intensity as an input**.
+
+| Grid (gCO₂e/kWh) | Emitted (kg/kg dry) | Fixed | Net | Verdict |
+|---|---|---|---|---|
+| 19.6 — FR generation, RTE 2025 | 2.21 | 1.83 | **+0.38** | net SOURCE (1.21×) |
+| 29.0 — FR life-cycle, RTE 2025 | 3.27 | 1.83 | **+1.44** | net SOURCE (1.79×) |
+| 210 — EU-27, Ember 2025 | 23.70 | 1.83 | **+21.87** | net SOURCE (12.95×) |
+
+* Specific electricity: **86.8 kWh/kg** for light alone, **112.8 kWh/kg** with
+  auxiliaries — within 10% (9.9%) of the **102.71 kWh/kg** published for a
+  light-guiding PBR LCA.
+* **Break-even grid intensity: 16.2 gCO₂e/kWh.** No national grid we are aware of is below it,
+  and neither is dedicated utility PV at ~41 gCO₂e/kWh life-cycle. *Improving
+  the grid cannot fix this.*
+* It is not a wall, though: the reactor may draw up to **93.4 kWh/kg** on the
+  French grid and still be a sink — a **17% cut** in specific electricity. At
+  both physical ceilings (4.5 µmol/J, 1.8 g/mol, lighting only) it draws
+  34.3 kWh/kg, break-even rises to 53.3 gCO₂e/kWh, and it *is* a sink in
+  France and on PV — but still a heavy source on the EU average.
+
+### Two carbon currencies, never summed
+
+The flowsheet now reports them apart, because adding them is the standard way
+a biorefinery overstates its climate benefit:
+
+* **FIXED** — CO₂ pulled into biomass. A loan: the biocrude, ethanol and
+  syngas are all burnt downstream, which returns it. 12.46 kg/hr.
+* **SEQUESTERED** — carbon locked in biochar, at a conservative 0.5 hundred-year
+  permanence (the design fails its own O:C recalcitrance target, so the
+  low IPCC tier is the only defensible one). 0.32 kg/hr, **2.5% of fixed**.
+* **EMITTED** by the lighting: 15.06 kg/hr. Net removal **−14.75 kg/hr**.
+
+Bottled industrial CO₂ fed to the reactor is a **displacement** of an emission
+that was already going to happen, not a removal.
+
+### The 200 W that was really 768 kW
+
+`WATERCycloreactor` used to assert a 200 W parasitic load: a 150 W pump plus a
+50 W LED array. The photon budget says the lighting **alone** needs **768 kW**
+to grow the 6.81 kg/hr of dry biomass the flowsheet claims — the lighting term
+was understated by **~3842×**.
+
+Because energy IN was dominated by the HTL thermal demand (7,557 W) rather
+than by that 200 W, the error did not propagate to EROI at 3842×: it inflated
+it by about **100×**. **The 3.75 this report used to quote was an upper bound
+by that factor.**
+
+On Xav Kal's decision of 2026-12-27, the load is now **derived** from
+`energy_carbon.py` rather than asserted, so the two models cannot drift apart
+again, and the EROI gate is allowed to fall red rather than be rescued:
+
+| | Before | After |
+|---|---|---|
+| Parasitic electrical load | 200 W (asserted) | **713,532 W** (derived, at CUE 0.65) |
+| Energy IN | 7,757 W | **720,549 W** |
+| Systemic EROI | 3.75 ✅ | **0.0352 ❌** |
+| Gates passing | 1 of 4 | **0 of 5** |
+
+Nothing was retuned to soften this and **no gate threshold was moved** — the
+3.5 target, the 0.2 O:C target and the 85% recovery target are all unchanged,
+and a test pins them. The pump's 150 W is not added on top of the derived
+figure: `energy_carbon.py`'s ×1.3 auxiliary factor already covers pumping,
+thermal regulation, control and harvesting, so adding it would double-count.
+
+How the culture is lit is now an explicit parameter, `light_source`, rather
+than an assumption inside a constant. `SOLAR_DAYLIGHT` charges no lighting
+electricity but prints a warning that the twin sizes **no** aperture, diurnal
+cycle or light-guiding optic, so it is an unsupported claim rather than an
+improvement. `LED_ELECTRIC` — what the project actually builds, and what the
+ESP32 firmware drives — remains the default.
