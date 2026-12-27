@@ -15,8 +15,19 @@ The FIRE module actually operates in two strictly separated streams to maximize 
 
 ## The Wetware: Gas Stream Processing (Z-Scheme Symbiosis) 🧪
 
-**Stream 2 (The Gas Stream):** The WATER module isn't 100% efficient. Unused $CO_2$ that bubbles out of the top of the cycloreactors is routed into a specialized glass jar coated in a **synthesized $Ag/WO_3$ Z-Scheme Photocatalyst**. Under sunlight, this catalyst strips oxygen from the $CO_2$, converting it into **Carbon Monoxide (CO)**. This CO is bubbled into a dark fermentation tank where extremophile bacteria (*Clostridium autoethanogenum*) ingest the toxic gas and excrete pure Ethanol or Butanol via the Wood-Ljungdahl metabolic pathway.
+> [!CAUTION]
+> **The gas-stream build described below is withdrawn.** Carbon monoxide is the
+> intermediate of this route, not a by-product: the chain makes CO, circulates
+> it and recycles it. The scientific content is kept and corrected; the
+> home-build assembly is not. See
+> [Z_Scheme_Photocatalyst_Synthesis.md](wetware_chemistry/Z_Scheme_Photocatalyst_Synthesis.md)
+> §1 for why, and §5 for three experiments that keep the coupling idea without
+> making CO.
 
-### 👉 [Click here for the Z-Scheme Photocatalyst Synthesis Protocol](wetware_chemistry/Z_Scheme_Photocatalyst_Synthesis.md)
+**Stream 2 (The Gas Stream) — as originally designed:** The WATER module isn't 100% efficient. Unused $CO_2$ that bubbles out of the top of the cycloreactors was to be routed into a glass jar coated in a **synthesized $Ag/WO_3$ Z-Scheme Photocatalyst**. Under sunlight, the catalyst strips oxygen from the $CO_2$, converting it into **Carbon Monoxide (CO)**; that CO was then to be bubbled into a dark fermentation tank where *Clostridium autoethanogenum* converts it to ethanol or butanol via the Wood-Ljungdahl pathway.
 
-This detailed protocol covers exactly how to synthesize the $Ag/WO_3$ catalytic powder at home using basic precursor chemicals, and how to "paint" it onto the interior of a glass reactor to bridge the gap between your physical systems and biological extremophiles.
+The chemistry is real and the route is run industrially on steel-mill off-gas. What does not transpose is the scale: at the 0.5 g of catalyst this protocol specified, the output is between 0.1 and 90 mg of ethanol per day depending on the catalyst's activity — unmeasurable without laboratory analytics — while the process maintains continuous CO production in an occupied space. That ratio is what withdraws the build, not the principle.
+
+### 👉 [Z-Scheme Photocatalyst Synthesis Protocol (revised)](wetware_chemistry/Z_Scheme_Photocatalyst_Synthesis.md)
+
+The revised document keeps the literature review and the synthesis of the catalyst **as an object of measurement**, and withdraws the reactor coating and gas plumbing.
