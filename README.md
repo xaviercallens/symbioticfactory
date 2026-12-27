@@ -38,7 +38,7 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 ### 💧 [Module 2: WATER (Nano-Bubbling Algal Cycloreactors)](./02_WATER_Cycloreactor)
 **Goal:** Hyper-productive $CO_2$ absorption using halotolerant microalgae (e.g., *Chlorella*, *Tetraselmis*), achieving yields $>400\text{x}$ greater than terrestrial forests.
-* **Mechanism:** Bypassing low $CO_2$ solubility via Laplace pressure ($\Delta P = 2\gamma/r$) using 3D-printed Venturi nozzles. A helical stator induces a cyclonic vortex. An ESP32 pulses WS2812B LEDs (Red 680nm / Blue 450nm) at $10-50\text{ Hz}$ to cycle cells between light and dark zones rapidly, avoiding photoinhibition (the "flashing-light effect").
+* **Mechanism:** Bypassing low $CO_2$ solubility via Laplace pressure ($\Delta P = 2\gamma/r$) using 3D-printed Venturi nozzles. A helical stator induces a cyclonic vortex. An ESP32 pulses WS2812B LEDs (Red 680nm / Blue 450nm) at $10-50\text{ Hz}$ to cycle cells between light and dark zones rapidly, avoiding photoinhibition (the "flashing-light effect"). *Note: until this revision the firmware delivered half the requested frequency — the 25 Hz default was really 12.5 Hz — so any earlier figure quoted against a setpoint was quoted against the wrong frequency. See [the firmware README](software_and_ai/esp32_firmware/README.md).*
 
 ### 🌍 [Module 3: TERRE (Millennial-Scale PAC Biochar Synthesis)](./03_TERRE_Biochar)
 **Goal:** Thermochemical stabilization of waste biomass into a permanent ($>1000$ year) pedological carbon sink that radically alters agricultural soil hydrology.
@@ -136,6 +136,7 @@ The flashing-light effect driven by WS2812B LEDs at the ESP32's default $25\text
 
 3.  **Boot the Cybernetic Nervous System**
     Navigate to `software_and_ai/` to flash the ESP32 firmware and launch the Python edge-modeling scripts.
+    **⚠️ The firmware has never been run on hardware.** Read [`software_and_ai/esp32_firmware/README.md`](software_and_ai/esp32_firmware/README.md) before energising a heater: it tells you to fit a thermal cutout, and why.
 
 4.  **Run the Digital Twin First**
     ```bash
