@@ -8,6 +8,8 @@ Evaluates the four design gates the project claims to enforce, straight from
 the simulation code, and exits non-zero if any of them is not met.
 
     Gate 1  Systemic EROI            > 3.5   (idaes_master_flowsheet.py)
+                                              NOW 0.04, and unreachable by
+                                              heat recovery alone
     Gate 2  Biochar O:C ratio        < 0.2   (pyrolysis_kinetics.py, at the
                                               flowsheet's design temperature)
     Gate 3  HX thermal recovery      > 85%   (heat_exchanger_model.py, baseline)
@@ -19,12 +21,17 @@ it reports one more thing the design has to be true about, and it is red too:
 on RTE's 19.6 gCO2e/kWh the LED photobioreactor emits 1.21 kg of CO2e for
 every 1 kg it fixes.
 
-This is deliberately a hard gate. As of this commit the design point meets ONE
-of the four (EROI, and only because the parasitic electrical load it is built
-on is understated by three orders of magnitude -- see the LIGHTING LOAD
-CONSISTENCY block in idaes_master_flowsheet.py), so this script fails. That is
-the honest state of the design, not a bug in the script. See
-SIMULATION_REPORT.md.
+This is deliberately a hard gate. As of this commit the design point meets
+NONE of the four, so this script fails. That is the honest state of the
+design, not a bug in the script. See SIMULATION_REPORT.md.
+
+EROI used to read 3.75 and pass. It did so only because WATERCycloreactor
+asserted a 200 W parasitic load where the photon budget needs ~768 kW for the
+biomass the flowsheet claims -- the lighting term was understated ~3842x,
+which inflated EROI by about 100x. The load is now derived from
+energy_carbon.py and EROI is 0.04. Corrected on Xav Kal's decision of
+2026-12-27, which accepted that this gate goes red; the gate threshold was
+NOT touched.
 
 Usage: python check_gates.py
 """
@@ -118,6 +125,16 @@ def main():
         print(f"  {'✅ PASS' if passed else '❌ FAIL'}  {name:<42s} {value:>8s}")
     print("=" * 70)
 
+    if not measured['eroi'] > EROI_MIN:
+        print(f"  Gate 1: EROI {measured['eroi']:.3f} against a {EROI_MIN} "
+              f"target -- short by {EROI_MIN/measured['eroi']:.0f}x, and not")
+        print("  reachable by heat recovery alone. The lighting load is "
+              "derived from the")
+        print("  photon budget (energy_carbon.py); the 3.75 this gate used to "
+              "report came")
+        print("  from a 200 W parasitic load that could not deliver the "
+              "photons.")
+        print("=" * 70)
     print(f"  Gate 4 units: kg CO2e net per kg dry biomass, positive = "
           f"emitter. Break-even")
     print(f"  grid intensity is {measured['break_even_gCO2e_per_kWh']:.1f} "

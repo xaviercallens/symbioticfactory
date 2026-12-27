@@ -12,15 +12,17 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
     not met (four of them since energy_carbon.py landed).
 
 Several assertions below deliberately pin the measured design point (EROI
-3.75, O:C 0.247, 39% recovery). Two of those three are BAD. When the physics
+0.0375, O:C 0.247, 39% recovery). ALL of them are BAD. When the physics
 changes these tests are expected to fail -- update them together with the
 model, and never by loosening the gate.
 
-The EROI figure was 2.04 when this file was written, under an EROI definition
-that counted absorbed sunlight as an energy output and applied no heat
-recovery. The physics fixes replaced it with a single defensible definition
-(00_Orchestrator/eroi.py), which gives 3.75 and passes. That gate now passes;
-the other two still fail.
+The EROI figure has moved twice. It was 2.04 when this file was written,
+under a definition that counted absorbed sunlight as an energy output and
+applied no heat recovery. The physics fixes replaced it with a single
+defensible definition (00_Orchestrator/eroi.py), which gave 3.75 and passed.
+That 3.75 then turned out to rest on a 200 W parasitic load that could not
+deliver the photons the biomass needs: with the load derived from the photon
+budget, EROI is 0.0375 and the gate fails. Four of four gates now fail.
 
 Run: pytest software_and_ai/digital_twin/tests
 """
@@ -119,24 +121,26 @@ def test_missing_phase_script_makes_main_exit_nonzero(orchestrator, tmp_path, mo
 def test_gate_check_measures_the_current_design_point(gates):
     measured = gates.measure()
     # Current design point -- see SIMULATION_REPORT.md.
-    assert measured['eroi'] == pytest.approx(3.75, abs=0.01)
+    # EROI was 3.75 and passing until the lighting load was derived from the
+    # photon budget instead of asserted at 200 W. See test_energy_carbon.py.
+    assert measured['eroi'] == pytest.approx(0.0375, abs=0.0005)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_three_of_the_four_gates_currently_fail(gates):
-    """A fourth gate (net operational CO2) was added with energy_carbon.py.
+def test_all_four_gates_currently_fail(gates):
+    """No gate passes.
 
-    It does not relax gates 1-3: their thresholds are unchanged, their
-    verdicts are unchanged, and the new one is red too. See
-    tests/test_energy_carbon.py for the carbon gate itself.
+    A fourth gate (net operational CO2) was added with energy_carbon.py, and
+    the EROI gate went red once the lighting load stopped being asserted at
+    200 W. No threshold was relaxed to get here -- see
+    test_gate_thresholds_are_the_documented_ones.
     """
     evaluated = gates.evaluate(gates.measure())
     assert len(evaluated) == 4
     failed = [name for name, _value, passed in evaluated if not passed]
-    # EROI passes at 3.75; recalcitrance, thermal recovery and the carbon
-    # balance do not.
-    assert len(failed) == 3, f"expected three failing gates, got {failed}"
+    assert len(failed) == 4, f"expected four failing gates, got {failed}"
+    assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
     assert any('Net CO2' in name for name in failed)

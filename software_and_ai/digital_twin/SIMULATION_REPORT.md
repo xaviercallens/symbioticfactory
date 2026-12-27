@@ -1,9 +1,10 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
 **Generated:** 2026-02-22, physics corrected 2026-12-27  
-**Status:** ❌ **The design fails three of the four gates `check_gates.py`
-measures** (O:C recalcitrance, heat recovery, and — new — the net carbon
-balance). The numbers
+**Status:** ❌ **The design fails ALL FOUR gates `check_gates.py` measures**
+(systemic EROI, O:C recalcitrance, heat recovery, and the net carbon
+balance). **No gate passes. The design is not cleared for construction.**
+The numbers
 below were re-measured after the physics corrections; executing is not
 validating, so read [Known defects](#known-defects) before using any figure.
 Reproduce with `python check_gates.py` (exits 1) and
@@ -228,12 +229,13 @@ than as nitrate and phosphate salts, which is why the WATER block carries a
 |---|---|
 | Energy out (exported fuels) | 29,073 W |
 | of which surplus syngas | 1,631 W |
-| Energy in (net HTL + auxiliaries) | 7,757 W |
+| Energy in (net HTL + auxiliaries) | **775,976 W** |
 | HTL demand after 39% recovery | 7,557 W |
+| of which lighting + auxiliaries (derived) | **768,419 W** |
 | Solar incident (excluded from both sides) | 1,600 W |
-| **EROI** | **3.75** |
-| **Gate (> 3.5)** | **✅ PASS** |
-| Recovery needed to just pass | **34.5%** |
+| **EROI** | **0.0375** |
+| **Gate (> 3.5)** | **❌ FAIL — short by ~93×** |
+| Recovery needed to just pass | **unreachable by heat recovery alone** |
 
 **What changed.** The repository had two incompatible EROI definitions. The one
 that produced **2.04** counted 1,472 W of *absorbed sunlight* as an energy
@@ -269,8 +271,9 @@ are removed rather than restated.
 **The twin no longer says "cleared for physical build".** After the physics
 corrections:
 
-* EROI **passes** (3.75 vs 3.5) — the headline bottleneck was an artefact of the
-  EROI definition, not of the hardware.
+* EROI **fails** (0.0375 vs 3.5), and is not reachable by heat recovery at all.
+  It read 3.75 and passed until the lighting load stopped being asserted; see
+  *The 200 W that was really 768 kW* below.
 * The **O:C recalcitrance gate fails** (0.247 vs 0.2 at the 500 °C setpoint).
 * **Recovery is 39%** against an 85% design target, needing 14.8 m of exchanger.
 * **Nutrient closure fails** (N 7.4%, P 26.6%).
@@ -283,9 +286,7 @@ corrections:
   photobioreactor emits 2.21 kg CO2e to fix 1.83 kg, a net **source** of
   +0.38 kg per kg of dry biomass (1.21x). See below.
 
-Three of the four gates fail, and the model behind the one that passes is
-built on a parasitic load that is understated by a factor of ~3800.
-Nothing here is a basis for building hardware.
+**Four of four gates fail.** Nothing here is a basis for building hardware.
 
 ---
 
@@ -330,12 +331,38 @@ a biorefinery overstates its climate benefit:
 Bottled industrial CO₂ fed to the reactor is a **displacement** of an emission
 that was already going to happen, not a removal.
 
-### Consequence for EROI
+### The 200 W that was really 768 kW
 
-`WATERCycloreactor` declares a 200 W parasitic load (150 W pump + 50 W LEDs).
-The photon balance says the lighting alone needs **768 kW** to grow the
-6.81 kg/hr of dry biomass the flowsheet claims — understated by **~3842×**.
-The EROI of 3.75 is computed from the 200 W figure, so it is an upper bound by
-that factor. This change **prints** the discrepancy (see the LIGHTING LOAD
-CONSISTENCY block) rather than silently re-deriving EROI, because fixing it is
-a design decision, not a reporting one.
+`WATERCycloreactor` used to assert a 200 W parasitic load: a 150 W pump plus a
+50 W LED array. The photon budget says the lighting **alone** needs **768 kW**
+to grow the 6.81 kg/hr of dry biomass the flowsheet claims — the lighting term
+was understated by **~3842×**.
+
+Because energy IN was dominated by the HTL thermal demand (7,557 W) rather
+than by that 200 W, the error did not propagate to EROI at 3842×: it inflated
+it by about **100×**. **The 3.75 this report used to quote was an upper bound
+by that factor.**
+
+On Xav Kal's decision of 2026-12-27, the load is now **derived** from
+`energy_carbon.py` rather than asserted, so the two models cannot drift apart
+again, and the EROI gate is allowed to fall red rather than be rescued:
+
+| | Before | After |
+|---|---|---|
+| Parasitic electrical load | 200 W (asserted) | **768,419 W** (derived) |
+| Energy IN | 7,757 W | **775,976 W** |
+| Systemic EROI | 3.75 ✅ | **0.0375 ❌** |
+| Gates passing | 1 of 4 | **0 of 4** |
+
+Nothing was retuned to soften this and **no gate threshold was moved** — the
+3.5 target, the 0.2 O:C target and the 85% recovery target are all unchanged,
+and a test pins them. The pump's 150 W is not added on top of the derived
+figure: `energy_carbon.py`'s ×1.3 auxiliary factor already covers pumping,
+thermal regulation, control and harvesting, so adding it would double-count.
+
+How the culture is lit is now an explicit parameter, `light_source`, rather
+than an assumption inside a constant. `SOLAR_DAYLIGHT` charges no lighting
+electricity but prints a warning that the twin sizes **no** aperture, diurnal
+cycle or light-guiding optic, so it is an unsupported claim rather than an
+improvement. `LED_ELECTRIC` — what the project actually builds, and what the
+ESP32 firmware drives — remains the default.

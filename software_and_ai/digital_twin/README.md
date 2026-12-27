@@ -76,10 +76,17 @@ python -m pytest tests -q
 
 | Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
-| Systemic EROI | > 3.5 | **3.75** (at 39% heat recovery) | ✅ |
+| Systemic EROI | > 3.5 | **0.0375** (at 39% heat recovery) | ❌ |
 | Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint | ❌ |
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
+| Net operational CO₂ | < 0 | **+0.38 kg/kg** dry at 19.6 gCO₂e/kWh | ❌ |
 | Nutrient closure | not stated | N **7.4%**, P **26.6%** | ❌ |
+
+**No gate passes.** EROI read 3.75 and passed until the LED load stopped being
+asserted at 200 W and started being derived from the photon budget
+(`00_Orchestrator/energy_carbon.py`): the real figure is ~768 kW, the lighting
+term had been understated ~3842×, and EROI was inflated ~100×. No threshold
+was relaxed.
 
 EROI comes from one place — `00_Orchestrator/eroi.py` — and is defined as
 exported fuel energy over net purchased energy, with incident sunlight excluded

@@ -369,21 +369,102 @@ def test_flowsheet_reports_both_currencies_without_summing_them(flowsheet):
     assert "DISPLACEMENT" in out
 
 
-def test_flowsheet_flags_that_its_declared_led_load_cannot_deliver_the_photons(
-        flowsheet):
-    """The 200 W parasitic load is ~3800x too small for the claimed biomass.
+def test_the_lighting_load_is_derived_from_the_photon_budget(flowsheet,
+                                                             carbon):
+    """The 200 W assertion is gone: the load now comes from energy_carbon.
 
-    The EROI the flowsheet reports is built on that 200 W, so it is an upper
-    bound by the same factor. This test exists so the discrepancy cannot be
-    quietly dropped from the report; it is NOT a claim that EROI is right.
+    This is the fix Xav Kal approved on 2026-12-27. The two models can no
+    longer drift apart, because there is only one of them.
     """
+    water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
+    water.compute(freshwater_rate_kg_s=1.0, recycled_water_kg_s=1.0)
+
+    biomass_dry_kg_hr = water.mass_out['wet_biomass'] * 3600.0 * \
+        (1.0 - flowsheet.ALGAE_COMPOSITION['moisture'])
+    expected_W = (biomass_dry_kg_hr
+                  * carbon.specific_electricity()['total_kWh_per_kg'] * 1000.0)
+
+    assert water.energy_in_W == pytest.approx(expected_W, rel=1e-9)
+    assert water.energy_in_W == pytest.approx(768418.5, rel=1e-3)
+    assert water.energy_in_W > 1000.0 * flowsheet.LEGACY_ASSERTED_PARASITIC_W
+    assert water.specific_electricity_kWh_per_kg == pytest.approx(
+        carbon.specific_electricity()['total_kWh_per_kg'])
+
+
+def test_the_old_asserted_load_is_kept_only_for_reporting(flowsheet):
+    """200 W survives as a documented former value, not as an input."""
+    assert flowsheet.LEGACY_ASSERTED_PARASITIC_W == 200.0
+    water = flowsheet.WATERCycloreactor()
+    water.compute(1.0, 1.0)
+    assert water.energy_in_W != flowsheet.LEGACY_ASSERTED_PARASITIC_W
+
+
+def test_eroi_collapsed_and_the_gate_was_not_relaxed(flowsheet, carbon):
+    """EROI 3.75 -> 0.0375 because energy IN went up ~100x.
+
+    The lighting term was understated ~3842x; EROI is not short by 3842x
+    because the HTL thermal demand, not the parasitic load, used to dominate
+    energy IN. Both figures are pinned so neither can be quietly restated.
+    """
+    eroi = flowsheet.run_master_flowsheet(verbose=False)
+    assert eroi == pytest.approx(0.0375, abs=0.0005)
+    assert eroi < 3.5, "the EROI gate must report red"
+
+    water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
+    water.compute(1.0, 1.0)
+    understatement = water.energy_in_W / flowsheet.LEGACY_ASSERTED_PARASITIC_W
+    assert understatement == pytest.approx(3842.0, rel=0.01)
+    assert 3.75 / eroi == pytest.approx(100.0, rel=0.02)
+
+
+def test_the_eroi_gate_is_unreachable_by_heat_recovery_alone(flowsheet):
+    """Even perfect recovery leaves EROI two orders below the gate."""
+    perfect = flowsheet.run_master_flowsheet(heat_recovery_fraction=1.0,
+                                             verbose=False)
+    assert perfect < 3.5
+    assert perfect < 0.05
+
+
+def test_flowsheet_documents_the_correction_rather_than_hiding_it(flowsheet):
     buffer = io.StringIO()
     with redirect_stdout(buffer):
         flowsheet.run_master_flowsheet()
     out = buffer.getvalue()
-    assert "LIGHTING LOAD CONSISTENCY" in out
-    assert "understated by" in out
-    assert "upper bound" in out
+    assert "LIGHTING LOAD (derived, not declared)" in out
+    assert "Previously ASSERTED" in out
+    assert "150 W pump + 50 W LEDs" in out
+    assert "fixed: the old figure was understated" in out
+
+
+def test_the_light_source_is_an_explicit_choice(flowsheet):
+    """Daylight is selectable, charges no electricity, and says it is unsized.
+
+    It must NOT be the default: the twin sizes no aperture, so choosing it
+    would claim a free photon flux it has never modelled.
+    """
+    assert flowsheet.WATERCycloreactor().light_source == 'LED_ELECTRIC'
+    assert flowsheet.WATERCycloreactor.LIGHT_SOURCES == (
+        'LED_ELECTRIC', 'SOLAR_DAYLIGHT')
+
+    solar = flowsheet.WATERCycloreactor(light_source='SOLAR_DAYLIGHT')
+    solar.compute(1.0, 1.0)
+    assert solar.energy_in_W == 0.0
+
+    with pytest.raises(ValueError, match="light_source must be one of"):
+        flowsheet.WATERCycloreactor(light_source='MAGIC')
+
+
+def test_a_custom_lighting_parameter_set_reaches_the_flowsheet(flowsheet,
+                                                               carbon):
+    """Better LEDs must lower the flowsheet's load, not just the report."""
+    better = flowsheet.WATERCycloreactor(
+        lighting_params=carbon.LightingParameters(
+            photon_efficacy_umol_per_J=4.0,
+            yield_on_light_g_per_mol=1.3))
+    better.compute(1.0, 1.0)
+    baseline = flowsheet.WATERCycloreactor()
+    baseline.compute(1.0, 1.0)
+    assert better.energy_in_W < baseline.energy_in_W
 
 
 def test_carbon_gate_is_added_and_fails(gates):
@@ -398,8 +479,14 @@ def test_carbon_gate_is_added_and_fails(gates):
     assert carbon_gates[0][2] is False, "the carbon gate must report red"
 
 
-def test_the_carbon_gate_does_not_relax_the_existing_three(gates):
-    """Gates 1-3 keep their thresholds and their verdicts."""
+def test_no_gate_threshold_was_relaxed_and_none_passes(gates):
+    """The thresholds are untouched; all four gates are red.
+
+    This is the test that would catch someone "fixing" the design by moving
+    a number. The EROI gate went red because the lighting load was corrected
+    (see test_eroi_collapsed_and_the_gate_was_not_relaxed), not because 3.5
+    moved.
+    """
     assert gates.EROI_MIN == 3.5
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
@@ -408,7 +495,8 @@ def test_the_carbon_gate_does_not_relax_the_existing_three(gates):
     evaluated = gates.evaluate(gates.measure())
     assert len(evaluated) == 4
     failed = [name for name, _value, passed in evaluated if not passed]
-    assert len(failed) == 3, f"expected three failing gates, got {failed}"
+    assert len(failed) == 4, f"expected four failing gates, got {failed}"
+    assert any('EROI' in name for name in failed)
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
     assert any('Net CO2' in name for name in failed)

@@ -54,6 +54,11 @@ WATER_RECYCLE_FRACTION = 0.90
 #: carbon verdict changes with it. See energy_carbon.py for the scenarios.
 GRID_INTENSITY_GCO2E_PER_KWH = _carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION']
 
+#: The parasitic electrical load WATERCycloreactor used to assert: a 150 W
+#: pump plus a 50 W LED array. Kept only so the report can show what was
+#: corrected, and compared against; nothing computes from it.
+LEGACY_ASSERTED_PARASITIC_W = 200.0
+
 #: Molar masses used for the element balances.
 M_CO2 = 44.01
 M_C = 12.011
@@ -120,12 +125,37 @@ class SUNEvaporator(UnitBlock):
 class WATERCycloreactor(UnitBlock):
     """Module II: CO2 + Freshwater + Light → Algal Biomass."""
 
-    def __init__(self, volume_m3=0.1, co2_rate_kg_s=0.005):
+    #: How the culture is lit. This is a DESIGN CHOICE, not a measurement,
+    #: and it decides the factory's whole energy balance, so it is a named
+    #: parameter rather than an assumption buried in a number:
+    #:
+    #:   'LED_ELECTRIC'   the reactor is lit by the flashing LED array the
+    #:                    ESP32 firmware drives. Its electricity comes from
+    #:                    the photon budget in energy_carbon.py. This is what
+    #:                    the project actually builds, so it is the default.
+    #:   'SOLAR_DAYLIGHT' the culture is lit by daylight and draws no
+    #:                    lighting electricity. Choosing this does NOT make
+    #:                    the design work: the twin models no aperture, no
+    #:                    diurnal cycle and no light-guiding optics, so it
+    #:                    would be claiming a free photon flux it has never
+    #:                    sized. It exists to make the comparison explicit.
+    LIGHT_SOURCES = ('LED_ELECTRIC', 'SOLAR_DAYLIGHT')
+
+    def __init__(self, volume_m3=0.1, co2_rate_kg_s=0.005,
+                 light_source='LED_ELECTRIC', lighting_params=None):
         super().__init__("WATER")
         self.volume = volume_m3
         self.co2_rate = co2_rate_kg_s
         self.kla = 0.05  # 1/s
         self.fixation_eff = 0.70
+        if light_source not in self.LIGHT_SOURCES:
+            raise ValueError(
+                f"light_source must be one of {self.LIGHT_SOURCES}, got "
+                f"{light_source!r}")
+        self.light_source = light_source
+        #: energy_carbon.LightingParameters: photon efficacy, yield on light
+        #: and auxiliary load factor. Defaults documented in that module.
+        self.lighting_params = lighting_params or _carbon.LightingParameters()
 
     def compute(self, freshwater_rate_kg_s, recycled_water_kg_s=0.0):
         co2_fixed = self.co2_rate * self.fixation_eff
@@ -190,8 +220,31 @@ class WATERCycloreactor(UnitBlock):
         self.balance_note = ("N and P are fed as elements, not as nitrate and "
                              "phosphate, so this block's residual is expected")
 
-        # Parasitic: pump + LEDs
-        self.energy_in_W = 150.0 + 50.0
+        # --- Parasitic electrical load ---
+        # This WAS `150.0 + 50.0`: a 150 W pump plus a 50 W LED array, both
+        # asserted. The 50 W could not deliver the photons this block claims
+        # to fix carbon with -- it was short by a factor of ~3842 -- and
+        # because EROI is computed from this number, the EROI the flowsheet
+        # reported (3.75) was inflated about 100x. Corrected on Xav Kal's
+        # decision of 2026-12-27, accepting that the EROI gate goes red.
+        #
+        # The load is now DERIVED from the photon budget for the biomass this
+        # block actually produces, via energy_carbon.py, so the two models
+        # cannot drift apart again. energy_carbon's auxiliary load factor
+        # already covers pumping, thermal regulation, control and harvesting,
+        # so the old 150 W pump term is subsumed, not added: adding it would
+        # double-count the pump.
+        self.specific_electricity_kWh_per_kg = _carbon.specific_electricity(
+            self.lighting_params)['total_kWh_per_kg']
+        if self.light_source == 'SOLAR_DAYLIGHT':
+            # No lighting electricity, and no aperture sized either. Reported
+            # so the choice is visible in the output, never silently assumed.
+            self.lighting_electrical_W = 0.0
+        else:
+            self.lighting_electrical_W = (
+                biomass_dry * 3600.0
+                * self.specific_electricity_kWh_per_kg * 1000.0)
+        self.energy_in_W = self.lighting_electrical_W
         return biomass_wet, co2_exhaust, n_demand, p_demand
 
 
@@ -435,24 +488,38 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     say("\n  \u2500\u2500 PHOTOBIOREACTOR ELECTRICITY & CARBON (per kg dry) \u2500\u2500")
     say(_carbon.format_report(indent="    "))
 
-    # --- Consistency: does the declared LED load deliver the photons? ---
-    # WATERCycloreactor declares 200 W of parasitic load (150 W pump + 50 W
-    # LEDs). The photon balance says what the lighting ALONE must draw to
-    # grow the biomass this flowsheet claims. The two disagree by more than
-    # three orders of magnitude, and the EROI above is computed from the
-    # 200 W figure, so it is an upper bound by that same factor. This is
-    # printed, not fixed: fixing it is a design change, not a reporting one.
+    # --- Consistency: the lighting load is now DERIVED, not declared ---
+    # This block used to report an open defect: WATERCycloreactor asserted a
+    # 200 W parasitic load (150 W pump + 50 W LEDs) where the photon budget
+    # needed ~768 kW for the biomass it claims, understating the lighting
+    # term by ~3842x and inflating EROI by about 100x. It now documents the
+    # FIX: the load comes from energy_carbon.py, so the two cannot disagree.
+    # It is kept because the correction is the single largest change to this
+    # flowsheet's conclusions, and it should not be invisible.
     required_W = (biomass_dry * 3600.0
-                  * _carbon.specific_electricity()['total_kWh_per_kg'] * 1000.0)
-    declared_W = water.energy_in_W
-    say("\n  \u2500\u2500 LIGHTING LOAD CONSISTENCY \u2500\u2500")
-    say(f"    Declared parasitic load:   {declared_W:12.1f} W "
-        f"(pump + LEDs, WATERCycloreactor)")
-    say(f"    Required by photon balance:{required_W:12.1f} W "
+                  * _carbon.specific_electricity(water.lighting_params)
+                  ['total_kWh_per_kg'] * 1000.0)
+    legacy_declared_W = LEGACY_ASSERTED_PARASITIC_W
+    say("\n  \u2500\u2500 LIGHTING LOAD (derived, not declared) \u2500\u2500")
+    say(f"    Light source:              {water.light_source:>12s}")
+    say(f"    Specific electricity:      "
+        f"{water.specific_electricity_kWh_per_kg:12.1f} kWh/kg dry "
+        f"(energy_carbon.py)")
+    say(f"    Parasitic load, derived:   {water.energy_in_W:12.1f} W "
         f"(for {biomass_dry*3600:.2f} kg/hr dry)")
-    if declared_W > 0:
-        say(f"    \u274c understated by:          {required_W/declared_W:12.0f}x "
-            f"\u2014 the EROI above is an upper bound by that factor")
+    say(f"    Previously ASSERTED:       {legacy_declared_W:12.1f} W "
+        f"(150 W pump + 50 W LEDs)")
+    if water.light_source == 'SOLAR_DAYLIGHT':
+        say("    \u26a0\ufe0f  daylight assumed: no lighting electricity is "
+            "charged, and no")
+        say("       aperture, diurnal cycle or light-guiding optic is sized "
+            "anywhere in")
+        say("       this twin. Treat the EROI below as unsupported, not as "
+            "an improvement.")
+    elif legacy_declared_W > 0:
+        say(f"    \u2705 fixed: the old figure was understated "
+            f"{required_W/legacy_declared_W:.0f}x; EROI fell from the 3.75 it "
+            f"inflated")
     say(f"  Bio-Crude Output:      {fire.mass_out['biocrude']*3600:.4f} kg/hr")
     say(f"  Ethanol Output:        {fire.mass_out['ethanol']*3600:.4f} kg/hr")
     worst = max(abs(v) for v in residuals.values())
