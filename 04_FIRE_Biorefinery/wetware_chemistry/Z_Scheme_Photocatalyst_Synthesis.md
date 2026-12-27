@@ -165,7 +165,7 @@ acetate and solvent production.
 ### What the review lacks, and should gain if it is published
 
 - **CO mass transfer**, which is the real limiting factor of these
-  fermentations. CO is roughly half as soluble as CO₂, so gas-liquid transfer,
+  fermentations. CO is roughly 30 to 50 times less soluble in water than CO₂ (Henry's law at 25 °C: about 9.5e-4 against 3.4e-2 mol L⁻¹ atm⁻¹), so gas-liquid transfer,
   not biology, usually sets the rate.
 - **Separation.** Ethanol diluted to a few g/L costs more to concentrate than
   it is worth. Any yield figure that ignores the distillation energy is not an
