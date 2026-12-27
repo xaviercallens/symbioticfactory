@@ -12,9 +12,12 @@ matplotlib>=3.8.0
 # --- Tests ---
 pytest>=8.0.0
 
-# --- Optional, for verifying water_dielectric.py against the reference ---
-# iapws>=1.5.4            # IAPWS-95 / IAPWS-97: only needed by the
-#                         # cross-check test, which skips without it.
+# --- Test-only, for verifying water_dielectric.py against the reference ---
+# Needed by the cross-check test ONLY. Not a runtime dependency: the twin
+# embeds its own dielectric table and stays numpy-only at run time. It is
+# uncommented and installed in CI because a cross-check that skips is not a
+# cross-check -- it had been skipping in every CI run since it was written.
+iapws>=1.5.4              # IAPWS-95 / IAPWS-97 reference implementation
 
 # REMOVED, because nothing in this repository imports them. They were listed
 # as the engines behind the simulations; the scripts named after them are
