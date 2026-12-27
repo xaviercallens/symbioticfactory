@@ -56,6 +56,8 @@ SIMULATIONS = [
      "02_WATER_Simulations/kla_correlation.py", "run_simulation", ["ALL", "WATER"]),
     ("Phase 2B: WATER — Photobioreactor electricity & carbon balance",
      "00_Orchestrator/energy_carbon.py", "run_simulation", ["ALL", "WATER", "SYSTEM"]),
+    ("Phase 0: Systemic EROI — which of the twin's two figures gates",
+     "00_Orchestrator/eroi.py", "run_simulation", ["ALL"]),
     ("Phase 1B: SYSTEM — Mass & Energy Flowsheet",
      "00_Orchestrator/idaes_master_flowsheet.py", "run_master_flowsheet", ["ALL", "SYSTEM"]),
     ("Phase 1A: SYSTEM — OpenMDAO MDO wiring check",

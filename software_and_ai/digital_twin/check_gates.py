@@ -48,6 +48,17 @@ from pathlib import Path
 TWIN_DIR = Path(__file__).parent
 
 EROI_MIN = 3.5
+
+#: WHICH EROI this gate measures. The twin reports two: the flowsheet's
+#: design-point figure and the MDO's optimum. They share one definition
+#: (00_Orchestrator/eroi.py) and still differ, because the flowsheet evaluates
+#: the setpoints as written while the MDO moves them to find an optimum -- one
+#: that sits on two of its three bounds, which the MDO itself flags as not a
+#: design. This gate asks whether the design AS SPECIFIED clears the bar, so it
+#: uses the flowsheet's. It also could not use the MDO's: the Design Gates CI
+#: job installs numpy, scipy, matplotlib and pandas, not openmdao. See
+#: eroi.py, "WHICH ONE THE GATE USES, AND WHY".
+GATED_EROI_SOURCE = 'FLOWSHEET_DESIGN_POINT' 
 OC_RATIO_MAX = 0.2
 RECOVERY_MIN_PCT = 85.0
 
@@ -82,6 +93,7 @@ def _load(relative_path, name):
     """Import a simulation module by path (the directories start with digits)."""
     spec = importlib.util.spec_from_file_location(name, TWIN_DIR / relative_path)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -91,6 +103,7 @@ def measure():
     flowsheet = _load("00_Orchestrator/idaes_master_flowsheet.py", "flowsheet")
     carbon = _load("00_Orchestrator/energy_carbon.py", "energy_carbon")
     shear = _load("02_WATER_Simulations/hydrodynamic_stress.py", "shear")
+    eroi_module = _load("00_Orchestrator/eroi.py", "eroi_def")
     pyrolysis = _load("03_TERRE_Simulations/pyrolysis_kinetics.py", "pyrolysis")
     heat_exchanger = _load("04_FIRE_Simulations/heat_exchanger_model.py", "hx")
 
@@ -111,6 +124,12 @@ def measure():
     # cannot be passed by quietly assuming a cleaner one.
     grid_intensity = flowsheet.GRID_INTENSITY_GCO2E_PER_KWH
     balance = carbon.carbon_balance(grid_intensity)
+    # The MDO's figure is reported for comparison only, and only when
+    # openmdao is importable -- which it is not in the Design Gates CI job.
+    # An unknown gap is not a zero gap, so it is None rather than equal.
+    mdo_eroi = (eroi_module.MEASURED_MDO_EROI
+                if eroi_module.openmdao_is_available() else None)
+    comparison = eroi_module.compare_models(float(eroi), mdo_eroi)
 
     return {
         'eroi': float(eroi),
@@ -128,13 +147,16 @@ def measure():
         'ipcc_permanence_fraction': pyrolysis.ipcc_permanence_fraction(algal_hc),
         'char_is_characterised': bool(
             pyrolysis.is_measured_for_this_feedstock()),
+        'eroi_comparison': comparison,
+        'gated_eroi_source': GATED_EROI_SOURCE,
     }
 
 
 def evaluate(measured):
     """Return [(gate name, measured text, passed)] for each gate."""
     return [
-        ("Systemic EROI > 3.5",
+        # Named so the output says WHICH EROI, not just "EROI".
+        ("Systemic EROI > 3.5 (flowsheet design point)",
          f"{measured['eroi']:.2f}",
          measured['eroi'] > EROI_MIN),
         (f"Biochar O:C < 0.2 at {DESIGN_PYROLYSIS_TEMP_C:.0f} °C",
@@ -217,6 +239,11 @@ def main():
               f"a harsher verdict than\n"
               f"  gate 2's. This twin computes neither H:C nor organic carbon.")
         print("=" * 70)
+    # eroi.py is already imported by measure(); reuse it rather than
+    # executing the module a second time.
+    print(sys.modules['eroi_def'].format_comparison(
+        measured['eroi_comparison']))
+    print("=" * 70)
 
     failures = [name for name, _value, passed in gates if not passed]
     if failures:
