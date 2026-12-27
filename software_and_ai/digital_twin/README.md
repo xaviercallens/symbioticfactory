@@ -77,7 +77,8 @@ python -m pytest tests -q
 | Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
 | Systemic EROI | > 3.5 | **3.75** (at 39% heat recovery) | ✅ |
-| Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint | ❌ |
+| Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint, from a lignocellulosic curve; measured algal char is **0.632** | ❌ |
+| Char characterised for this feedstock | measured | **ABSENT** | ❌ |
 | Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
 | Nutrient closure | not stated | N **7.4%**, P **26.6%** | ❌ |
 

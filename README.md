@@ -5,7 +5,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
-[![Design Gate](https://img.shields.io/badge/Design_Gate-EROI_3.75_%2F_3.5_%C2%B7_O%3AC_fails-orange.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+[![Design Gates](https://img.shields.io/badge/Design_Gates-1_of_4_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
 
 Welcome to the **Symbiotic Factory**. This repository contains the canonical, open-source engineering specifications to build a closed-loop, carbon-negative Water-Energy-Food-Carbon (WEFC) biorefinery. 
 
@@ -55,7 +55,7 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 Before bending any steel, we are stress-testing the core scientific assumptions with a **Digital Twin**. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
 
-> **⚠️ Read this before trusting any number below.** The design **fails three of its four gates** (biochar O:C 0.247 vs 0.2 at the 500 °C design point; 39% heat recovery vs 85%; nitrogen closure 7.4% and phosphorus 26.6%). The systemic EROI gate passes at 3.75 — under one defensible definition, replacing two incompatible ones, of which the worse gave 2.04. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
+> **⚠️ Read this before trusting any number below.** The design **fails three of its four gates** (biochar O:C 0.247 vs 0.2 at the 500 °C design point — and that 0.247 comes from a curve fitted to nothing whose shape belongs to *lignocellulosic* biochar, while the nearest measured **algal** char at 500 °C is **0.632**, 2.6× higher, and this kiln's own feedstock has never been characterised at all; 39% heat recovery vs 85%; nitrogen closure 7.4% and phosphorus 26.6%). The systemic EROI gate passes at 3.75 — under one defensible definition, replacing two incompatible ones, of which the worse gave 2.04. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
 
 ### 📊 Digital Twin Dashboard
 

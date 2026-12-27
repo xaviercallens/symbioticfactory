@@ -124,14 +124,22 @@ def test_gate_check_measures_the_current_design_point(gates):
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_two_of_the_three_gates_currently_fail(gates):
+def test_three_of_the_four_gates_currently_fail(gates):
+    """A fourth gate was added: the char must have been CHARACTERISED.
+
+    It is not a threshold on a ratio -- it fails while the O:C of this kiln's
+    own feedstock (hydrochar from the HTL of algae) is unmeasured. The three
+    existing thresholds are untouched; see
+    test_gate_thresholds_are_the_documented_ones.
+    """
     evaluated = gates.evaluate(gates.measure())
-    assert len(evaluated) == 3
+    assert len(evaluated) == 4
     failed = [name for name, _value, passed in evaluated if not passed]
-    # EROI passes at 3.75; recalcitrance and thermal recovery do not.
-    assert len(failed) == 2, f"expected two failing gates, got {failed}"
+    # EROI still passes at 3.75 on this branch.
+    assert len(failed) == 3, f"expected three failing gates, got {failed}"
     assert any('O:C' in name for name in failed)
     assert any('recovery' in name for name in failed)
+    assert any('Char characterised' in name for name in failed)
 
 
 def test_gate_check_main_exits_nonzero_while_gates_fail(gates):
@@ -142,6 +150,7 @@ def test_gate_thresholds_are_the_documented_ones(gates):
     assert gates.EROI_MIN == 3.5
     assert gates.OC_RATIO_MAX == 0.2
     assert gates.RECOVERY_MIN_PCT == 85.0
+    assert gates.REQUIRE_CHAR_CHARACTERISED is True
 
 
 # ---------------------------------------------------------------------------
