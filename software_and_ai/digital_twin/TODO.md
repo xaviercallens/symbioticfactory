@@ -41,7 +41,9 @@
 ## Phase 7: Validation & Documentation
 - [x] Run every Python phase end-to-end (8/8 execute; `run_digital_twin.py` exits non-zero if any fails)
 - [x] Generate `SIMULATION_REPORT.md` with all results
-- [x] Identify critical bottleneck (heat exchanger undersized → EROI 2.04)
+- [x] Identify critical bottleneck (heat exchanger undersized; the EROI gate
+      itself now passes at 3.75 — 2.04 came from an indefensible definition.
+      The binding failure is biochar O:C 0.247 at the 500 °C setpoint)
 - [x] Add regression tests (`tests/test_digital_twin.py`) and a hard gate check (`check_gates.py`)
 - [ ] ~~Project optimized EROI (> 8.5 with 85% heat recovery)~~ — **withdrawn**: not computed by any code here
 - [ ] Replace the dielectric correlation; add a heat-recovery term; close the water balance

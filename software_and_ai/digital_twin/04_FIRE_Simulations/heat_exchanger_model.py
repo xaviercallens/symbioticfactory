@@ -1,8 +1,12 @@
 """
-Symbiotic Factory — DWSIM-style Heat Exchanger Optimization
+Symbiotic Factory — Heat Exchanger (ε-NTU)
 =============================================================
 Module: 04_FIRE_Simulations / heat_exchanger_model.py
 License: GNU GPLv3
+
+Textbook ε-NTU model written in numpy. Despite its former title it has
+nothing to do with DWSIM, and it assumes constant cp on both sides, no
+phase change, no fouling and a clean concentric tube.
 
 Models the concentric tube-in-tube counter-current heat exchanger
 (The Economizer) that recovers thermal energy from the outgoing 300°C
@@ -122,19 +126,24 @@ def run_simulation():
     print(f"  Heat Recovered:         {result['Q_actual_W']:.0f} W")
     print(f"  Target (>85%):          {'✅ PASS' if result['recovery_pct'] > 85 else '❌ FAIL'}")
 
-    # Sweep tube length to find minimum length for 85% recovery
-    lengths = np.linspace(0.5, 10.0, 200)
+    # Sweep tube length to find the minimum length for 85% recovery.
+    # The old sweep stopped at 10 m, where this geometry reaches only 78%, so
+    # it never found a solution and reported "inf" -- while the report
+    # recommended 8 m. Sweep far enough to actually answer the question.
+    lengths = np.linspace(0.5, 40.0, 400)
     recoveries = []
     for L in lengths:
         hx_sweep = CounterCurrentHeatExchanger(tube_length=L)
         r = hx_sweep.compute()
         recoveries.append(r['recovery_pct'])
 
+    # `if target_idx:` was a bug: index 0 is falsy, so a target met by the very
+    # first point would have been reported as unreachable.
     target_idx = next((i for i, r in enumerate(recoveries) if r >= 85.0), None)
-    min_length = lengths[target_idx] if target_idx else float('inf')
+    min_length = lengths[target_idx] if target_idx is not None else float('inf')
 
-    # Sweep U coefficient  
-    u_values = np.linspace(50, 500, 200)
+    # Sweep U coefficient
+    u_values = np.linspace(50, 2000, 400)
     recoveries_u = []
     for u in u_values:
         hx_u = CounterCurrentHeatExchanger(U=u)
@@ -142,8 +151,26 @@ def run_simulation():
         recoveries_u.append(r['recovery_pct'])
 
     print(f"\n  --- Optimization Results ---")
-    print(f"  Min tube length for 85%: {min_length:.2f} m")
-    print(f"  Recovery at L=5m:        {recoveries[np.argmin(np.abs(lengths-5.0))]:.1f}%")
+    if np.isfinite(min_length):
+        print(f"  Min tube length for 85%: {min_length:.2f} m")
+    else:
+        print(f"  Min tube length for 85%: not reachable within "
+              f"{lengths[-1]:.0f} m at U={hx.U:.0f} W/(m²·K)")
+    for probe in (2.0, 5.0, 8.0, 10.0, 20.0):
+        idx = int(np.argmin(np.abs(lengths - probe)))
+        print(f"  Recovery at L={probe:>4.0f} m:      {recoveries[idx]:.1f}%")
+    u_for_85 = next((u for u, r in zip(u_values, recoveries_u) if r >= 85.0), None)
+    if u_for_85 is not None:
+        print(f"  Or, at L={hx.L:.0f} m, U must reach {u_for_85:.0f} W/(m²·K) "
+              f"(from {hx.U:.0f})")
+    else:
+        print(f"  At L={hx.L:.0f} m, 85% is unreachable for any U up to "
+              f"{u_values[-1]:.0f} W/(m²·K)")
+    print("  ---")
+    print(f"  RECOMMENDATION: {min_length:.0f} m of this 25 mm concentric geometry, or a")
+    print("  different geometry entirely (plate exchanger, or turbulence inserts to")
+    print("  raise U). The previously documented '>= 8 m' gives only "
+          f"{recoveries[int(np.argmin(np.abs(lengths - 8.0)))]:.0f}%.")
     print("=" * 70)
 
     # Generate plots
@@ -153,7 +180,7 @@ def run_simulation():
 
     axes[0].plot(lengths, recoveries, 'r-', linewidth=2)
     axes[0].axhline(y=85, color='g', linestyle='--', alpha=0.7, label='85% target')
-    if target_idx:
+    if target_idx is not None:
         axes[0].axvline(x=min_length, color='b', linestyle=':', alpha=0.7,
                         label=f'Min L = {min_length:.1f} m')
     axes[0].set_xlabel('Tube Length (m)')

@@ -1,12 +1,24 @@
 """
-Symbiotic Factory — COBRApy Chlorella vulgaris Photosynthetic FBA
+Symbiotic Factory — Chlorella vulgaris productivity correlation
 =================================================================
 Module: 05_WETWARE_Simulations / chlorella_flux.py
 License: GNU GPLv3
 
-Models the photosynthetic metabolism of Chlorella vulgaris to predict
-maximum biomass yield under varying CO2 and photon flux conditions.
-Cross-validates the LED frequency set by the ESP32 firmware.
+A hand-fitted algebraic model of Chlorella productivity against light/dark
+cycling frequency and dissolved CO2.
+
+THIS IS NOT A FLUX BALANCE ANALYSIS AND DOES NOT USE COBRAPY. There is no
+stoichiometric matrix, no linear program and no genome-scale model here: just
+a saturating sigmoid in frequency multiplied by Monod kinetics in CO2.
+
+Two consequences, which the documentation used to hide:
+  * the quantum-yield curve increases monotonically with frequency and is then
+    clipped at a ceiling, so this model has NO interior optimum. Its "best"
+    frequency is always the top of whatever range is swept, and the published
+    claim that 25 Hz is "optimal" does not follow from it;
+  * the absolute productivity it reports (~42 g/L/day) is one to two orders of
+    magnitude above measured Chlorella values (typically 0.5-2 g/L/day), so
+    treat it as a relative trend at best.
 
 Usage: python chlorella_flux.py
 """
@@ -91,7 +103,7 @@ class ChlorellaPhotosynthesisModel:
 
 def run_simulation():
     print("=" * 70)
-    print("  DIGITAL TWIN — Chlorella vulgaris Photosynthetic FBA")
+    print("  DIGITAL TWIN — Chlorella productivity (correlation, NOT an FBA)")
     print("=" * 70)
 
     # Sweep LED frequency
@@ -102,11 +114,15 @@ def run_simulation():
         result = model.predict_biomass_yield()
         productivities.append(result['productivity_g_L_day'])
 
-    optimal_freq = freqs[np.argmax(productivities)]
+    best_idx = int(np.argmax(productivities))
+    optimal_freq = freqs[best_idx]
     max_prod = max(productivities)
+    at_sweep_edge = best_idx >= len(freqs) - 2
 
-    # Report at ESP32 default (25 Hz) and optimal
-    for freq_label, freq_val in [("ESP32 Default (25 Hz)", 25.0), (f"Optimal ({optimal_freq:.0f} Hz)", optimal_freq)]:
+    # Report at ESP32 default (25 Hz) and at the best point in the sweep
+    label = (f"Top of sweep ({optimal_freq:.0f} Hz)" if at_sweep_edge
+             else f"Optimal ({optimal_freq:.0f} Hz)")
+    for freq_label, freq_val in [("ESP32 Default (25 Hz)", 25.0), (label, optimal_freq)]:
         model = ChlorellaPhotosynthesisModel(led_frequency_hz=freq_val)
         r = model.predict_biomass_yield()
         print(f"\n  --- {freq_label} ---")
@@ -118,7 +134,16 @@ def run_simulation():
         print(f"  CO₂ Consumed:           {r['co2_consumed_kg_day']:.3f} kg/day")
         print(f"  O₂ Produced:            {r['o2_produced_kg_day']:.3f} kg/day")
 
-    print(f"\n  Peak Productivity:      {max_prod:.2f} g/L/day at {optimal_freq:.0f} Hz")
+    print(f"\n  Peak in sweep:          {max_prod:.2f} g/L/day at {optimal_freq:.0f} Hz")
+    if at_sweep_edge:
+        print("  ⚠️  THIS IS THE TOP OF THE SWEPT RANGE, NOT AN OPTIMUM.")
+        print("      quantum_yield() rises monotonically with frequency and is")
+        print("      then clipped at 0.08, so no interior maximum exists. The")
+        print("      25 Hz setpoint cannot be justified from this model; the")
+        print("      91%-of-maximum figure is just a ratio of two points on a")
+        print("      saturating curve.")
+    print("  ⚠️  Absolute productivity is 1-2 orders of magnitude above measured")
+    print("      Chlorella values; this model is not calibrated.")
     print("=" * 70)
     return optimal_freq
 

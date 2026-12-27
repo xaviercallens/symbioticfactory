@@ -11,10 +11,16 @@ These tests pin the behaviour fixed in the "make the twin honest" change:
   * check_gates.py measures the design point and fails while the gates are
     not met.
 
-Several assertions below deliberately pin values that are BAD (EROI 2.04,
-O:C 0.247, 39% recovery). They are the current design point. When the physics
-is fixed these tests are expected to fail -- update them together with the
+Several assertions below deliberately pin the measured design point (EROI
+3.75, O:C 0.247, 39% recovery). Two of those three are BAD. When the physics
+changes these tests are expected to fail -- update them together with the
 model, and never by loosening the gate.
+
+The EROI figure was 2.04 when this file was written, under an EROI definition
+that counted absorbed sunlight as an energy output and applied no heat
+recovery. The physics fixes replaced it with a single defensible definition
+(00_Orchestrator/eroi.py), which gives 3.75 and passes. That gate now passes;
+the other two still fail.
 
 Run: pytest software_and_ai/digital_twin/tests
 """
@@ -112,16 +118,20 @@ def test_missing_phase_script_makes_main_exit_nonzero(orchestrator, tmp_path, mo
 # ---------------------------------------------------------------------------
 def test_gate_check_measures_the_current_design_point(gates):
     measured = gates.measure()
-    # Current, failing design point -- see SIMULATION_REPORT.md.
-    assert measured['eroi'] == pytest.approx(2.04, abs=0.01)
+    # Current design point -- see SIMULATION_REPORT.md.
+    assert measured['eroi'] == pytest.approx(3.75, abs=0.01)
     assert measured['oc_ratio'] == pytest.approx(0.247, abs=0.001)
     assert measured['recovery_pct'] == pytest.approx(39.0, abs=0.1)
 
 
-def test_all_three_gates_currently_fail(gates):
+def test_two_of_the_three_gates_currently_fail(gates):
     evaluated = gates.evaluate(gates.measure())
     assert len(evaluated) == 3
-    assert not any(passed for _name, _value, passed in evaluated)
+    failed = [name for name, _value, passed in evaluated if not passed]
+    # EROI passes at 3.75; recalcitrance and thermal recovery do not.
+    assert len(failed) == 2, f"expected two failing gates, got {failed}"
+    assert any('O:C' in name for name in failed)
+    assert any('recovery' in name for name in failed)
 
 
 def test_gate_check_main_exits_nonzero_while_gates_fail(gates):

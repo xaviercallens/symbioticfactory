@@ -1,23 +1,31 @@
 # 🖥️ Symbiotic Factory Digital Twin
 
-**Multi-physics modelling of the Symbiotic Factory.** Read this section before quoting any result from it.
+**System-level design studies for the Symbiotic Factory.**
 
-## Architecture — what is actually implemented
+## What actually runs
 
-The twin was presented as 7 open-source solvers wired together. In reality only OpenMDAO is used. Everything else is a hand-fitted algebraic correlation written in numpy, or a stub that has never been executed.
+> **⚠️ One solver is real.** Only **OpenMDAO** is imported and executed. Every
+> other "engine" below is a label on a short empirical correlation written in
+> plain Python and NumPy, or a stub that cannot run. The file names and the
+> previous version of this table said otherwise.
 
-| Domain | Credited engine | What the code actually does |
+| Domain | What the README claimed | What the code does |
 |---|---|---|
-| System Optimization | OpenMDAO (NASA Glenn) | ✅ **really used** — `factory_mdo_model.py` builds and runs an `om.Problem` |
-| Process Flowsheet | IDAES-PSE (DOE / NETL) | ❌ **not imported** — `idaes_master_flowsheet.py` is plain Python classes |
-| Chemical Kinetics | Cantera (Caltech / JPL) | ❌ **not imported** — closed-form correlations in `htl_subcritical.py`, `pyrolysis_kinetics.py` |
-| Biology | COBRApy (UCSD / NIH) | ❌ **not imported** — `clostridium_flux.py` and `chlorella_flux.py` are hand-tuned curves, not flux balance analyses |
-| Transient Dynamics | OpenModelica (OSMC) | ⏸️ `transient_control.mo` exists, never compiled or run |
-| Fluid Dynamics | OpenFOAM | 🚧 **stub** — only `controlDict` is present; the case cannot mesh or solve |
-| Structural FEA | Code_Aster (EDF) | 🚧 **stub** — the `.comm` file is not valid Python and has no mesh |
-| Photonics | MEEP (MIT) | ⏸️ `.ctl` files exist, never run |
+| System Optimization | **OpenMDAO** (NASA Glenn) | ✅ Really OpenMDAO (`factory_mdo_model.py`) |
+| Process Flowsheet | **IDAES-PSE** (DOE/NETL) | ❌ ~400 lines of plain-Python block balances |
+| Chemical Kinetics | **Cantera** (Caltech) | ❌ Two Arrhenius expressions, no mechanism file |
+| Biology | **COBRApy** (UCSD/NIH) | ❌ Hand-tuned Gaussian and saturating curves; no stoichiometric matrix, no LP, no FBA |
+| Water thermodynamics | correlation "confirmed by Uematsu & Franck" | ⚠️ Now tabulated IAPWS data (`water_dielectric.py`); was a 0–100 °C fit used at 300 °C |
+| Heat exchanger | **DWSIM** | ❌ ε-NTU by hand (which is fine — but it is not DWSIM) |
+| Fluid Dynamics | **OpenFOAM** | ❌ Stub: the case directory has no `system/` or `0/` files |
+| Structural FEA | **Code_Aster** | ❌ Stub: the `.comm` file is not valid Code_Aster input |
+| Photonics | **MEEP** (MIT) | ❌ Stub: a `.ctl` file nothing executes |
+| Transient Dynamics | **OpenModelica** | ❌ No model file exists |
 
-The unused solvers are still listed in `requirements.txt`; installing them changes nothing about the results.
+The empirical correlations are not worthless — ε-NTU, Arrhenius and
+Kozeny–Carman are the right first-order tools — but none of them is calibrated
+against measurements, and several are centred on the very setpoints they appear
+to validate.
 
 ## Directory Structure
 
@@ -27,27 +35,25 @@ digital_twin/
 ├── TODO.md                       # Implementation roadmap
 ├── run_digital_twin.py           # Master orchestration script
 ├── 00_Orchestrator/
-│   ├── factory_mdo_model.py      # OpenMDAO: system-level MDO (really used)
-│   ├── idaes_master_flowsheet.py # mass & energy balance (plain Python)
-│   └── transient_control.mo      # OpenModelica: never run
+│   ├── factory_mdo_model.py      # NASA OpenMDAO: system-level EROI optimization
+│   ├── eroi.py                   # the single EROI definition, used by both models
+│   └── idaes_master_flowsheet.py # plain-Python mass & energy balance (NOT IDAES)
 ├── 01_SUN_Simulations/
 │   ├── capillary_wicking.py      # Darcy/Washburn wicking vs evaporation
 │   └── lspr_nanoparticles.ctl    # MEEP: never run
 ├── 02_WATER_Simulations/
 │   └── openfoam_setup/           # OpenFOAM STUB: case is incomplete
 ├── 03_TERRE_Simulations/
-│   └── pyrolysis_kinetics.py     # syngas yield & O:C ratio (correlation)
+│   └── pyrolysis_kinetics.py     # Arrhenius correlation (NOT Cantera)
 ├── 04_FIRE_Simulations/
-│   ├── htl_subcritical.py        # subcritical water thermodynamics (correlation)
-│   ├── heat_exchanger_model.py   # ε-NTU thermal recovery
-│   ├── htl_autoclave_fea.comm    # Code_Aster STUB: does not run
-│   └── wo3_photocatalyst.ctl     # MEEP: never run
-├── 05_WETWARE_Simulations/
-│   ├── clostridium_flux.py       # Wood-Ljungdahl pH selectivity (curves)
-│   └── chlorella_flux.py         # algal photosynthetic yield (curves)
-├── check_gates.py                # hard EROI / O:C / heat-recovery gate
-└── tests/
-    └── test_digital_twin.py      # regression tests
+│   ├── water_dielectric.py       # tabulated IAPWS static permittivity of water
+│   ├── htl_subcritical.py        # subcritical water HTL correlation (NOT Cantera)
+│   ├── htl_autoclave_fea.comm    # Code_Aster: 250-bar pressure vessel FEA
+│   ├── heat_exchanger_model.py   # ε-NTU thermal recovery sweep
+│   └── heat_exchanger.dwxml      # unused DWSIM file; nothing reads it
+└── 05_WETWARE_Simulations/
+    ├── clostridium_flux.py       # assumed pH selectivity curves (NOT an FBA)
+    └── chlorella_flux.py         # assumed quantum-yield curve (NOT an FBA)
 ```
 
 ## Quickstart
@@ -56,29 +62,33 @@ digital_twin/
 # 1. Install dependencies
 pip install -r requirements.txt
 
-# 2. Run every phase (exits non-zero if any phase fails)
+# 2. Run the full Digital Twin
 python run_digital_twin.py --module ALL
 
 # 3. Run one module's phases: SUN | WATER | TERRE | FIRE | SYSTEM
 python run_digital_twin.py --module WATER
 
-# 4. Enforce the design gates (currently exits 1)
-python check_gates.py
-
-# 5. Regression tests
-pytest tests
+# 4. Run the physics regression tests
+python -m pytest tests -q
 ```
 
-`--module` is the only option. `--mode` and `--report` were documented here but never implemented; they are now rejected rather than silently ignored. `SIMULATION_REPORT.md` is maintained by hand.
+## The Gates
 
-## The Gate
-
-`check_gates.py` enforces three gates and exits non-zero if any is unmet:
-
-| Gate | Required | Measured | |
+| Gate | Threshold | Measured | Verdict |
 |---|---|---|---|
-| Systemic EROI | > 3.5 | 2.04 | ❌ |
-| Biochar O:C at the 500 °C design point | < 0.2 | 0.247 | ❌ |
-| Heat-exchanger thermal recovery | > 85% | 39.0% | ❌ |
+| Systemic EROI | > 3.5 | **3.75** (at 39% heat recovery) | ✅ |
+| Biochar recalcitrance O:C | < 0.2 | **0.247** at the 500 °C setpoint | ❌ |
+| Thermal recovery | 85% | **39%** (85% needs 14.8 m, not the 8 m documented) | ❌ |
+| Nutrient closure | not stated | N **7.4%**, P **26.6%** | ❌ |
 
-**All three currently fail, so CI is red by design.** That is the intended signal: no steel is bent until the gates are met and the defects in [SIMULATION_REPORT.md](SIMULATION_REPORT.md#known-defects) are cleared.
+EROI comes from one place — `00_Orchestrator/eroi.py` — and is defined as
+exported fuel energy over net purchased energy, with incident sunlight excluded
+from both sides, syngas netted against the pyrolyzer's own demand, heat recovery
+passed in explicitly, and embodied energy excluded. It is an operating EROI, not
+a life-cycle one. Two earlier and mutually incompatible definitions produced
+2.04 and a never-computed 8.5; both are gone.
+
+> **This does not clear anything for construction.** Two of four gates fail, and
+> the models behind the two numbers that look healthy are uncalibrated
+> correlations. See [`SIMULATION_REPORT.md`](SIMULATION_REPORT.md) for what each
+> figure rests on.
