@@ -9,6 +9,21 @@ Multidisciplinary Design Optimization (MDO) across all four modules of the
 Symbiotic Factory. It wires the thermodynamic outputs of each module into a
 unified optimization problem that maximizes the Energy Return on Investment (EROI).
 
+KNOWN LIMITATIONS (do not read more into this model than it supports):
+  * `freshwater_rate` is produced by SUNModule and accepted by WATERModule, but
+    WATERModule.compute() never uses it. The SUN module therefore has no
+    physical path to the objective, and `membrane_area` is NOT a design
+    variable here for exactly that reason -- optimizing it would report a
+    meaningless "optimum".
+  * EROICalculator declares `sun_thermal_power` as an energy input and then
+    ignores it, so solar input is excluded from this model's EROI, while
+    idaes_master_flowsheet.py counts absorbed solar heat as an energy *output*.
+    The two models therefore do not define EROI the same way.
+  * `WATERModule.compute()` computes `co2_dissolved` as kla * V * co2_flow,
+    whose units do not reduce to kg/s.
+These are tracked as physics defects, not wiring defects, and are out of scope
+for the run-to-completion fix in this file.
+
 Usage:
     python factory_mdo_model.py
 """
@@ -42,6 +57,10 @@ class SUNModule(om.ExplicitComponent):
                          desc='Distilled freshwater production rate')
         self.add_output('sun_thermal_power', val=0.0, units='W',
                          desc='Thermal power absorbed by the membrane')
+
+        # Without declared partials every derivative defaults to zero and the
+        # optimizer terminates after one iteration having changed nothing.
+        self.declare_partials('*', '*', method='fd')
 
     def compute(self, inputs, outputs):
         q_solar = inputs['solar_irradiance'] * inputs['membrane_area']
@@ -81,6 +100,10 @@ class WATERModule(om.ExplicitComponent):
         self.add_output('co2_exhaust', val=0.0, units='kg/s',
                          desc='Unabsorbed CO2 vented to FIRE Z-scheme')
 
+        # Without declared partials every derivative defaults to zero and the
+        # optimizer terminates after one iteration having changed nothing.
+        self.declare_partials('*', '*', method='fd')
+
     def compute(self, inputs, outputs):
         # CO2 dissolution rate (Henry's Law + Laplace enhancement)
         co2_dissolved = inputs['kla'] * inputs['reactor_volume'] * inputs['co2_flow_rate']
@@ -119,6 +142,10 @@ class TERREModule(om.ExplicitComponent):
                          desc='Thermal energy from syngas combustion')
         self.add_output('oc_ratio', val=0.0,
                          desc='Oxygen:Carbon atomic ratio of the biochar')
+
+        # Without declared partials every derivative defaults to zero and the
+        # optimizer terminates after one iteration having changed nothing.
+        self.declare_partials('*', '*', method='fd')
 
     def compute(self, inputs, outputs):
         # Biochar yield decreases with temperature (more volatiles driven off)
@@ -170,6 +197,10 @@ class FIREModule(om.ExplicitComponent):
                          desc='Solid hydrochar waste → TERRE module')
         self.add_output('htl_energy_required', val=0.0, units='W',
                          desc='Thermal energy needed for HTL')
+
+        # Without declared partials every derivative defaults to zero and the
+        # optimizer terminates after one iteration having changed nothing.
+        self.declare_partials('*', '*', method='fd')
 
     def compute(self, inputs, outputs):
         t_celsius = inputs['htl_temp'] - 273.15
@@ -232,6 +263,10 @@ class EROICalculator(om.ExplicitComponent):
         # Output
         self.add_output('eroi', val=0.0, desc='Systemic EROI')
 
+        # Without declared partials every derivative defaults to zero and the
+        # optimizer terminates after one iteration having changed nothing.
+        self.declare_partials('*', '*', method='fd')
+
     def compute(self, inputs, outputs):
         ethanol_hhv = 29.7e6  # J/kg
 
@@ -261,13 +296,22 @@ def build_and_run():
     model = prob.model
 
     # --- Add Subsystems (The Four Elements) ---
+    # NOTE: every input that is set with prob.set_val() or used as a design
+    # variable MUST be promoted here, otherwise it only exists under its
+    # subsystem path (e.g. 'water.co2_flow_rate') and the top-level name
+    # raises a KeyError at set_val / add_design_var time.
     model.add_subsystem('sun', SUNModule(), promotes=['*'])
-    model.add_subsystem('water', WATERModule(), promotes_inputs=['freshwater_rate'],
+    model.add_subsystem('water', WATERModule(),
+                         promotes_inputs=['freshwater_rate', 'co2_flow_rate', 'kla',
+                                          'led_frequency', 'reactor_volume'],
                          promotes_outputs=['biomass_rate', 'co2_absorbed', 'co2_exhaust'])
-    model.add_subsystem('fire', FIREModule(), promotes_inputs=['biomass_rate', 'co2_exhaust'],
+    model.add_subsystem('fire', FIREModule(),
+                         promotes_inputs=['biomass_rate', 'co2_exhaust', 'htl_temp',
+                                          'htl_pressure', 'htl_hold_time'],
                          promotes_outputs=['biocrude_rate', 'biocrude_hhv', 'ethanol_rate',
                                            'solid_waste_rate', 'htl_energy_required'])
-    model.add_subsystem('terre', TERREModule(), promotes_inputs=['solid_waste_rate'],
+    model.add_subsystem('terre', TERREModule(),
+                         promotes_inputs=['solid_waste_rate', 'pyrolysis_temp', 'hold_time'],
                          promotes_outputs=['biochar_rate', 'syngas_energy', 'oc_ratio'])
     model.add_subsystem('eroi_calc', EROICalculator(),
                          promotes_inputs=['biocrude_rate', 'biocrude_hhv', 'ethanol_rate',
@@ -276,7 +320,9 @@ def build_and_run():
                          promotes_outputs=['eroi'])
 
     # --- Design Variables (What the optimizer can tweak) ---
-    model.add_design_var('membrane_area', lower=0.5, upper=10.0)
+    # 'membrane_area' is deliberately NOT a design variable: freshwater_rate is
+    # unused downstream, so it has zero derivative on the objective (see the
+    # KNOWN LIMITATIONS note at the top of this file).
     model.add_design_var('led_frequency', lower=5.0, upper=100.0)
     model.add_design_var('htl_temp', lower=523.15, upper=623.15)  # 250°C - 350°C
     model.add_design_var('pyrolysis_temp', lower=673.15, upper=873.15)  # 400°C - 600°C
@@ -307,16 +353,23 @@ def build_and_run():
     print("  Optimizing the Water-Energy-Food-Carbon (WEFC) Nexus")
     print("=" * 70)
 
-    prob.run_driver()
+    result = prob.run_driver()
+    # OpenMDAO >= 3.36 returns a DriverResult; older versions return a bool
+    # that is True on FAILURE.
+    if hasattr(result, 'success'):
+        converged = bool(result.success)
+    else:
+        converged = not result
 
     # --- Report Results ---
     print("\n" + "=" * 70)
     print("  OPTIMIZATION RESULTS")
     print("=" * 70)
+    print(f"  Driver converged:        {'yes' if converged else 'NO — results below are not an optimum'}")
     print(f"  Systemic EROI:           {prob.get_val('eroi')[0]:.2f}")
     print(f"  EROI Gate (> 3.5):       {'✅ PASS' if prob.get_val('eroi')[0] > 3.5 else '❌ FAIL'}")
     print(f"  ---")
-    print(f"  Optimal Membrane Area:   {prob.get_val('membrane_area')[0]:.2f} m²")
+    print(f"  Membrane Area (fixed):   {prob.get_val('membrane_area')[0]:.2f} m²  [not optimized]")
     print(f"  Optimal LED Frequency:   {prob.get_val('led_frequency')[0]:.1f} Hz")
     print(f"  Optimal HTL Temp:        {prob.get_val('htl_temp')[0] - 273.15:.1f} °C")
     print(f"  Optimal Pyrolysis Temp:  {prob.get_val('pyrolysis_temp')[0] - 273.15:.1f} °C")
@@ -329,6 +382,12 @@ def build_and_run():
     print(f"  Biochar Rate:            {prob.get_val('biochar_rate')[0]*3600:.4f} kg/hr")
     print(f"  Biochar O:C Ratio:       {prob.get_val('oc_ratio')[0]:.3f}")
     print(f"  CO₂ Absorbed:            {prob.get_val('co2_absorbed')[0]*3600:.4f} kg/hr")
+    print("=" * 70)
+    print("  ⚠️  This EROI is NOT comparable to idaes_master_flowsheet.py: this")
+    print("      model excludes solar input from energy_in, the flowsheet counts")
+    print("      absorbed solar heat as energy_out, and the CO2 mass-transfer")
+    print("      expression here is dimensionally inconsistent. Treat the number")
+    print("      as a wiring check, not as a validated system EROI.")
     print("=" * 70)
 
     return prob

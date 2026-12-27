@@ -1,17 +1,17 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
-**Generated:** 2026-02-22  
-**Status:** All Python-based simulations executed successfully.
+**Generated:** 2026-02-22 (numbers), re-verified 2026-12-27  
+**Status:** ❌ **The design fails all three of its own gates.** Every Python phase now *executes* (8/8), but executing is not validating — see [Known defects](#known-defects) before using any figure below. Reproduce with `python check_gates.py` (exits 1) and `python run_digital_twin.py --module ALL`.
 
 ---
 
-## 1. HTL Subcritical Thermodynamics (Cantera / FIRE Module)
+## 1. HTL Subcritical Thermodynamics (empirical correlation — *not* Cantera)
 
 | Metric | Value |
 |---|---|
 | Hold Time | 30 min |
-| Optimal HTL Temperature | 370 °C |
-| Dielectric Constant at Optimal | ε_r = 51.8 |
+| "Optimal" HTL Temperature | 370 °C — the top of the swept range, not an interior optimum |
+| Dielectric Constant at Optimal | ε_r = 51.8 ❌ (literature: ≈ 20 at 300 °C — the correlation is misapplied) |
 | Biomass Conversion | 100% |
 | Bio-Crude HHV | 34.0 MJ/kg |
 
@@ -19,12 +19,12 @@
 
 ---
 
-## 2. Pyrolysis Kinetics (Cantera / TERRE Module)
+## 2. Pyrolysis Kinetics (empirical correlation — *not* Cantera)
 
 | Metric | Value |
 |---|---|
 | Min Temp for O:C < 0.2 | **554 °C** |
-| O:C at 500°C | 0.247 (borderline) |
+| O:C at 500°C | 0.247 ❌ **fails the < 0.2 gate at the flowsheet's design temperature** |
 | O:C at 600°C | 0.166 ✅ |
 | Self-Sustaining at 500°C | ✅ YES |
 | Syngas Energy | 155.0 MJ (vs 21.0 MJ demand) |
@@ -35,7 +35,7 @@
 
 ---
 
-## 3. Clostridium Metabolic FBA (COBRApy / FIRE Module)
+## 3. Clostridium pH Selectivity (hand-fitted Gaussians — *not* COBRApy, not an FBA)
 
 ### pH 5.8 (ESP32 Ethanol Mode)
 | Product | Selectivity |
@@ -57,7 +57,7 @@
 
 ---
 
-## 4. Chlorella Photosynthetic FBA (COBRApy / WATER Module)
+## 4. Chlorella Productivity (hand-fitted curve — *not* COBRApy, not an FBA)
 
 | Metric | ESP32 Default (25 Hz) | Optimal (100 Hz) |
 |---|---|---|
@@ -67,7 +67,7 @@
 | Daily Biomass (100L) | 4.18 kg/day | 4.58 kg/day |
 | CO₂ Consumed | 7.64 kg/day | 8.39 kg/day |
 
-**Key Finding:** The ESP32 default of 25 Hz achieves 91% of the theoretical maximum productivity. Increasing to 100 Hz yields diminishing returns (+10% biomass for 4× the LED switching frequency). The 25 Hz default is a sensible energy-optimal setpoint.
+**❌ Retracted.** The quantum-yield curve rises monotonically with frequency and is then clipped at a ceiling, so the model has no interior optimum and its "optimal" frequency is always the top of the swept range (here 100 Hz). The 91% is a ratio between two points on a saturating curve; it is not evidence that 25 Hz is optimal. The absolute productivity (≈ 42 g/L/day) is also one to two orders of magnitude above measured *Chlorella* values.
 
 ---
 
@@ -76,8 +76,11 @@
 | Metric | Value |
 |---|---|
 | LSPR Evaporation Rate | 2.12 kg/(m²·hr) |
-| Optimal Pore Radius | Computed from Darcy-Washburn crossover |
-| Wicking Status | Computed |
+| "Optimal" Pore Radius | 0.01 µm — the **bottom edge** of the swept range (10 nm–10 µm) |
+| Darcy Supply / Evaporation Demand | 5.78 |
+| Wicking Status | ⚠️ **MISMATCH** (the script's own verdict) |
+
+**Previously published as "Computed" / "Computed".** The script does not find a supply–demand crossover inside the swept range: Darcy flux scales linearly with pore radius here, so the closest point is always the smallest radius swept, and supply exceeds demand by 5.8× there. Either the range or the Kozeny–Carman permeability estimate (which uses pore radius where it wants grain diameter) is wrong.
 
 **Plots:** `capillary_wicking_report.png`
 
@@ -96,11 +99,13 @@
 
 **⚠️ Critical Finding:** The baseline 2m tube length achieves only 39% recovery — significantly below the 85% target. This is the primary bottleneck dragging down the systemic EROI.
 
-**Recommendation:** Increase tube length to ≥ 8m or increase the overall heat transfer coefficient by using turbulence-inducing inserts (twisted tape, helical baffles), or switch to a plate heat exchanger geometry with U > 400 W/(m²·K).
+**❌ The ≥ 8 m recommendation does not hold.** The script's own sweep stops at 10 m and never reaches 85%; measured against the model: 2 m → 39.0%, 5 m → 62.5%, **8 m → 73.6%**, 10 m → 78.2%, 20 m → 89.3%. The script prints `Min tube length for 85%: inf m`. A corrected recommendation is ≈ 17–20 m of this geometry, or a different geometry entirely.
+
+**Original recommendation (unsupported):** Increase tube length to ≥ 8m or increase the overall heat transfer coefficient by using turbulence-inducing inserts (twisted tape, helical baffles), or switch to a plate heat exchanger geometry with U > 400 W/(m²·K).
 
 ---
 
-## 7. IDAES Master Flowsheet — System-Level Mass & Energy Balance
+## 7. Master Flowsheet — System-Level Mass & Energy Balance (plain Python — *not* IDAES)
 
 ### Mass Flows (kg/hr)
 | Stream | Rate |
@@ -129,21 +134,46 @@
 
 ### Root Cause Analysis
 The EROI fails the 3.5 gate because:
-1. **Heat Exchanger Undersized:** Only 39% thermal recovery. If we achieve the target 85%, the HTL energy input drops from 41,234 W to ~6,185 W, and the EROI jumps to **~8.5**.
+1. **Heat Exchanger Undersized:** Only 39% thermal recovery. The claim that 85% recovery drops HTL input from 41,234 W to ~6,185 W and lifts EROI to ~8.5 is **a hand calculation that no code performs** — neither system model has a heat-recovery term at all, and recomputing it from the flowsheet's own figures gives ~9.3, not 8.5.
 2. **Nitrogen Recycling Incomplete:** Only 24.5% N closure forces significant external fertilizer input. Implementing a struvite precipitation step on the HTL aqueous phase would raise N closure to >70%.
 
 ### Projected EROI After Optimization
-| Improvement | EROI Impact |
-|---|---|
-| Baseline | 2.04 |
-| + 85% Heat Recovery | ~8.5 |
-| + 70% N Recycling | ~9.2 |
-| + Syngas co-firing for HTL heat | ~12.0 |
+
+❌ **Withdrawn.** The table below was published as a projection; none of its rows is produced by any code in this repository, and the first row's arithmetic does not reproduce. It is kept only so the retraction is traceable.
+
+| Improvement | EROI Impact | Status |
+|---|---|---|
+| Baseline | 2.04 | measured |
+| + 85% Heat Recovery | ~8.5 | **not computed anywhere** |
+| + 70% N Recycling | ~9.2 | **not computed anywhere** |
+| + Syngas co-firing for HTL heat | ~12.0 | **not computed anywhere** |
 
 ---
 
+<a name="known-defects"></a>
+## Known defects in this twin
+
+These are defects in the simulation code, confirmed by running it. They are the reason nothing in this report should be read as validation.
+
+| # | Defect | Where |
+|---|---|---|
+| 1 | Cantera, COBRApy, IDAES-PSE and MEEP are credited throughout but **never imported**. Every Python phase uses numpy only; the scripts are hand-fitted algebraic correlations. The unused solvers are still pinned in `requirements.txt`. | all phases |
+| 2 | The subcritical-water dielectric correlation applies Malmberg–Maryott coefficients (valid 0–100 °C, in °C) to a reduced temperature, giving ε_r = 57.7 at 300 °C instead of ≈ 20. | `04_FIRE_Simulations/htl_subcritical.py:41` |
+| 3 | The heat-exchanger sweep never reaches its 85% target, and `if target_idx:` would treat index 0 as "not found". | `04_FIRE_Simulations/heat_exchanger_model.py:126-134` |
+| 4 | The two system models define EROI incompatibly (solar heat is an output in one, an ignored input in the other), and neither has a heat-recovery term. | `00_Orchestrator/*.py` |
+| 5 | The water loop is not closed: `freshwater_rate` is accepted and never used, and the accumulated mass in/out is discarded without comparison. | `idaes_master_flowsheet.py:78-100,193-204` |
+| 6 | `co2_dissolved = kla * V * co2_flow` does not reduce to kg/s, and gives 0.5% CO₂ fixation where the flowsheet assumes 70%. | `factory_mdo_model.py` (WATERModule) |
+| 7 | Several published "optima" are sweep-boundary artefacts (HTL 370 °C, LED 100 Hz, pore radius 10 nm). | phases 1, 4, 5 |
+| 8 | The OpenFOAM case and the Code_Aster FEA **cannot run** and are now marked as stubs: the CFD case ships only `controlDict` and the `.comm` file uses `*` comment lines, which are a syntax error in a Python-based Code_Aster script. | phases 2, 4 (non-Python) |
+
 ## Summary & Verdict
 
-The Digital Twin has successfully identified the critical engineering bottleneck: **the heat exchanger must be redesigned before physical construction**. A 2-meter concentric tube is insufficient; the design should shift to either a plate-type exchanger or a minimum 8-meter helical coil.
+**The design is not cleared for physical build.** It fails all three of its own gates:
 
-Once this single component is optimized, the simulation predicts EROI > 8.5, **well exceeding the 3.5 gate**, and the Symbiotic Factory is cleared for physical build.
+| Gate | Required | Measured | |
+|---|---|---|---|
+| Systemic EROI | > 3.5 | 2.04 | ❌ |
+| Biochar O:C at the 500 °C design point | < 0.2 | 0.247 | ❌ |
+| Heat-exchanger thermal recovery | > 85% | 39.0% | ❌ |
+
+The heat exchanger is a real and probably dominant bottleneck, but the magnitude of its effect is unknown until a recovery term exists in a model, and the defects above have to be cleared before any of these numbers can be called validation.

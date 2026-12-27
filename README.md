@@ -5,7 +5,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
-[![Digital Twin](https://img.shields.io/badge/Digital_Twin-✅_Validated-blueviolet.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+[![Design Gate](https://img.shields.io/badge/Design_Gate-%E2%9D%8C_EROI_2.04_of_3.5-red.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
 
 Welcome to the **Symbiotic Factory**. This repository contains the canonical, open-source engineering specifications to build a closed-loop, carbon-negative Water-Energy-Food-Carbon (WEFC) biorefinery. 
 
@@ -51,9 +51,11 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 ---
 
-## 🖥️ Digital Twin: In-Silico Validation Results
+## 🖥️ Digital Twin: In-Silico Results (gates currently FAILING)
 
-Before bending any steel, we validated the core scientific assumptions using a **multi-physics Digital Twin** built on open-source engines from NASA, DOE, Caltech, MIT, and NIH. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
+Before bending any steel, we are stress-testing the core scientific assumptions with a **Digital Twin**. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
+
+> **⚠️ Read this before trusting any number below.** The design currently **fails all three of its own gates** (EROI 2.04 vs 3.5; biochar O:C 0.247 vs 0.2 at the 500 °C design point; 39% heat recovery vs 85%). Run `python software_and_ai/digital_twin/check_gates.py` to reproduce. Beyond that, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations — and the subcritical-water dielectric correlation is misapplied. **Nothing here is validated. Do not build from these numbers yet.**
 
 ### 📊 Digital Twin Dashboard
 
@@ -72,40 +74,42 @@ Before bending any steel, we validated the core scientific assumptions using a *
   <img src="docs/dashboard_modules_validation.png" alt="Digital Twin Dashboard — Module Metrics, Metabolic Switch, Nutrient Recycling" width="800"/>
 </p>
 
-### HTL Subcritical Thermodynamics (Cantera)
-The dielectric constant of water drops from $\varepsilon_r \approx 80$ to $\varepsilon_r \approx 20$ at $300^\circ\text{C}$, confirmed by the Uematsu & Franck correlation. At this point, water transitions from a polar ionic solvent to a non-polar organic solvent — the thermodynamic basis for wet biomass depolymerization.
+### HTL Subcritical Thermodynamics (empirical correlation — *not* Cantera)
+The literature result we rely on is real: the dielectric constant of water drops from $\varepsilon_r \approx 80$ to $\varepsilon_r \approx 20$ at $300^\circ\text{C}$, so water turns from a polar ionic solvent into a non-polar organic solvent — the thermodynamic basis for wet biomass depolymerization.
+
+> **❌ Our script does not reproduce it.** `htl_subcritical.py` applies the Malmberg–Maryott coefficients (valid 0–100 °C, in °C) to a reduced temperature, and so returns $\varepsilon_r = 57.7$ at 300 °C and 51.8 at 370 °C. The correlation must be replaced with IAPWS/Fernández before this claim can be made from our own code.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/htl_thermodynamics_report.png" alt="HTL Subcritical Thermodynamics — Dielectric vs Temperature" width="700"/>
 </p>
 
-> **Result:** Full biomass conversion achieved at $370^\circ\text{C}$ with bio-crude HHV of **34.0 MJ/kg** — comparable to petroleum diesel ($45 \text{ MJ/kg}$).
+> **Result:** At $370^\circ\text{C}$ the first-order kinetic model gives complete conversion and a bio-crude HHV of **34.0 MJ/kg**. Note that 370 °C is simply the **top of the swept range** — conversion rises monotonically with temperature in this model, so it reports no interior optimum.
 
-### Pyrolysis Self-Sustainability (Cantera / TERRE)
-The TLUD retort is **energetically self-sustaining** at all temperatures above $400^\circ\text{C}$. The syngas released by the pyrolysis process provides $155 \text{ MJ}$ of combustion energy against only $21 \text{ MJ}$ of endothermic demand — a $7.4\times$ energy surplus.
+### Pyrolysis Self-Sustainability (empirical correlation — *not* Cantera)
+In this model the TLUD retort is **energetically self-sustaining** at all temperatures above $400^\circ\text{C}$. The syngas released by the pyrolysis process provides $155 \text{ MJ}$ of combustion energy against only $21 \text{ MJ}$ of endothermic demand — a $7.4\times$ energy surplus.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/pyrolysis_kinetics_report.png" alt="Pyrolysis Kinetics — O:C Ratio and Energy Balance" width="700"/>
 </p>
 
-> **Result:** Minimum temperature for millennial-grade biochar (O:C < 0.2) is **554°C**. The system self-fires without external energy input.
+> **Result:** Minimum temperature for millennial-grade biochar (O:C < 0.2) is **554°C** — but the master flowsheet runs the pyrolyzer at **500°C**, where O:C is 0.247 and the recalcitrance gate **fails**. Either the design point moves up or the gate is not met.
 
-### Clostridium Metabolic Switch (COBRApy / FIRE)
-The Wood-Ljungdahl pathway in *Clostridium autoethanogenum* is pH-dependent. Our Flux Balance Analysis confirms:
+### Clostridium pH Selectivity (hand-fitted curves — *not* COBRApy)
+The Wood-Ljungdahl pathway in *Clostridium autoethanogenum* is pH-dependent. `clostridium_flux.py` is **not** a flux balance analysis — it is a pair of hand-tuned Gaussians over pH, so the table below reports the shape we assumed, not a result we derived:
 
 | ESP32 pH Setpoint | Ethanol | Butanol | Acetate |
 |---|---|---|---|
 | **pH 5.8** (Ethanol Mode) | **60.0%** | 22.9% | 17.1% |
 | **pH 6.4** (Butanol Mode) | 29.2% | 2.6% | 68.2% |
 
-> **Result:** The ESP32 firmware pH setpoints (5.8 / 6.4) are experimentally aligned with the metabolic switch. The PID controller directly governs which biofuel the factory produces.
+> **Result:** The ESP32 firmware pH setpoints (5.8 / 6.4) sit on either side of the switch *as modelled*. Nothing here is experimental, and the selectivity curves still need to be fitted to real fermentation data or to a genome-scale model.
 
-### Algal Productivity & LED Frequency (COBRApy / WATER)
-The flashing-light effect driven by WS2812B LEDs at the ESP32's default $25\text{ Hz}$ achieves **91% of the theoretical maximum** productivity ($41.8 \text{ g/L/day}$), with diminishing returns above $50\text{ Hz}$.
+### Algal Productivity & LED Frequency (hand-fitted curves — *not* COBRApy)
+At the ESP32's default $25\text{ Hz}$ the model gives $41.8 \text{ g/L/day}$, which is 91% of the $45.8 \text{ g/L/day}$ it gives at 100 Hz.
 
-> **Result:** 25 Hz is the optimal energy-efficient setpoint — confirmed by the Plastoquinone pool turnover kinetics simulation. Increasing to 100 Hz yields only +10% more biomass for 4× the switching energy.
+> **❌ Not a result.** The quantum-yield curve in `chlorella_flux.py` increases monotonically with frequency and is then clipped at a ceiling, so the model has **no interior optimum**: its "best" frequency is always the top of whatever range is swept. The 91% figure is a ratio between two points on a saturating curve, not evidence that 25 Hz is optimal. The absolute productivity is also one to two orders of magnitude above measured *Chlorella* values and needs rebasing against real culture data.
 
-### System-Level EROI (IDAES Mass & Energy Balance)
+### System-Level EROI (plain Python mass & energy balance — *not* IDAES)
 
 | Output | Rate |
 |---|---|
@@ -113,9 +117,14 @@ The flashing-light effect driven by WS2812B LEDs at the ESP32's default $25\text
 | Ethanol | 0.44 kg/hr |
 | Biochar (1000yr Carbon Sink) | 0.77 kg/hr |
 | CO₂ Absorbed | 12.60 kg/hr |
+| Nitrogen Recycling | 24.5% closure ❌ |
 | Phosphorus Recycling | 88.6% closure |
 
-> **⚠️ Critical Finding:** The current prototype's heat exchanger achieves only 39% thermal recovery (target: 85%), resulting in **EROI = 2.04** (below the 3.5 gate). However, optimizing this single component to 85% recovery projects **EROI > 8.5**, safely clearing the thermodynamic gate. See the [Scaling Guide](SCALING_AND_TESTING_GUIDE.md) for the heat exchanger redesign path.
+> The water loop is **not closed**: 4.24 kg/hr of freshwater from SUN nominally feeds 151.2 kg/hr of wet biomass, because `WATERCycloreactor.compute()` accepts the freshwater stream and never uses it. The flowsheet also accumulates a total mass in/out and then discards it without ever comparing the two.
+
+> **⚠️ Critical Finding:** The flowsheet gives **EROI = 2.04**, below the 3.5 gate, and the baseline heat exchanger recovers only 39% of the available heat against an 85% target.
+>
+> **The "EROI > 8.5 once the exchanger is fixed" projection is not computed anywhere.** Neither system model contains a heat-recovery term at all, so that figure was obtained by hand, outside the code, and cannot currently be reproduced. The two models also do not define EROI the same way: the flowsheet counts absorbed solar heat as energy *output*, while the MDO model declares solar as an input and then ignores it. Treat 2.04 as the only figure either model actually produces, and neither as validated.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/heat_exchanger_report.png" alt="Heat Exchanger Optimization — Recovery vs Tube Length" width="700"/>
@@ -141,9 +150,11 @@ The flashing-light effect driven by WS2812B LEDs at the ESP32's default $25\text
     ```bash
     cd software_and_ai/digital_twin
     pip install -r requirements.txt
-    python run_digital_twin.py --module ALL
+    python run_digital_twin.py --module ALL   # runs every phase; non-zero exit if any fails
+    python check_gates.py                     # EROI / O:C / heat-recovery gates
+    pytest tests                              # regression tests
     ```
-    Validate the physics in silicon before committing to physical construction.
+    `check_gates.py` currently exits 1: the design does not meet its own gates. Fix that before committing to physical construction.
 
 5.  **Hardware & Wetware Assembly**
     Navigate to the specific module directory (e.g., `01_SUN_Desalination/`) and open its individual `README.md` to find the OpenSCAD files, build guides, and chemical synthesis protocols for that specific subsystem.
