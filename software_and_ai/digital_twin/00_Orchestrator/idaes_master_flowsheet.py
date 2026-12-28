@@ -262,9 +262,27 @@ class WATERCycloreactor(UnitBlock):
         self.water_consumed = water_consumed
         self.o2_released = o2_released
 
-        # Nutrient demand (Redfield ratio: C:N:P = 106:16:1)
-        n_demand = co2_fixed * (14.0 * 16) / (12.0 * 106)  # kg N per kg CO2
-        p_demand = co2_fixed * (31.0 * 1) / (12.0 * 106)
+        # Nutrient demand (Redfield ratio: C:N:P = 106:16:1).
+        #
+        # Redfield's 106:16:1 counts CARBON atoms, so the ratio has to be
+        # applied to the carbon fixed, not to the mass of CO2 that carried
+        # it. The previous two lines read
+        #     n_demand = co2_fixed * (14.0 * 16) / (12.0 * 106)
+        #     p_demand = co2_fixed * (31.0 * 1) / (12.0 * 106)
+        # i.e. they multiplied a CO2 mass by a per-carbon ratio, which
+        # overstates both demands by M_CO2/M_C = 3.664x. The error was
+        # visible in this block's own output: at the design point it asked
+        # for 2.0604 kg/hr of nitrogen to build 6.3230 kg/hr of dry biomass
+        # that ALGAE_COMPOSITION says contains 0.5375 kg/hr of it, and the
+        # surplus N and P were the whole of the -2.63% residual this block
+        # reported. With the ratio applied to carbon the demand is 0.5623
+        # kg N/hr -- within 5% of the composition's own figure, the two
+        # being independent statements of the same stoichiometry -- and the
+        # residual falls to +0.17%.
+        carbon_fixed = co2_fixed * (M_C / M_CO2)
+        n_demand = carbon_fixed * (14.0 * 16) / (12.0 * 106)  # kg N per kg C
+        p_demand = carbon_fixed * (31.0 * 1) / (12.0 * 106)
+        self.carbon_fixed = carbon_fixed
 
         self.mass_in = {
             'freshwater': freshwater_rate_kg_s,
@@ -286,6 +304,13 @@ class WATERCycloreactor(UnitBlock):
         #: phosphorus are fed as elemental N and P, where in reality they
         #: arrive as nitrate and phosphate, which carry their own oxygen. The
         #: residual below is of that order and is reported, not hidden.
+        #:
+        #: This note used to cover a -2.63% residual, which was far too large
+        #: for the cause it names: the real cause was the Redfield ratio
+        #: applied to a CO2 mass instead of to the carbon in it, 3.664x. With
+        #: that corrected the residual is +0.17%, which IS of the order this
+        #: note describes -- so the note is now an explanation rather than an
+        #: excuse, and it no longer prints, because the block closes.
         self.balance_note = ("N and P are fed as elements, not as nitrate and "
                              "phosphate, so this block's residual is expected")
 
