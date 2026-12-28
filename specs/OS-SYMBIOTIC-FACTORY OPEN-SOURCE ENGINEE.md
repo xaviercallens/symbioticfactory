@@ -118,6 +118,7 @@ Extracting lipids traditionally requires drying algae (85% water). Boiling off t
 By subjecting wet algal sludge to  and  ( bar), water remains liquid but its dielectric constant () drops from 80 to . It acts as a non-polar organic solvent, naturally catalyzing the depolymerization of macromolecules into a heavy bio-crude ().
 
 **The Hybrid Fermentation Hack:** Unused  is reduced to Carbon Monoxide (CO) via a Z-scheme  photocatalyst. Extremophilic bacteria (*Clostridium autoethanogenum* or *C. saccharoperbutylacetonicum*) metabolize this CO via the Wood-Ljungdahl pathway directly into Ethanol or Butanol at near-thermodynamic limits.
+> ⚠️ **The home build of this CO step is withdrawn.** See [SAFETY.md](../SAFETY.md) §2: *"Do not build or operate it."* The chemistry is described here for the record and for the digital twin; the build is not offered.
 
 ### 🛠️ Open-Source Build Schematics
 

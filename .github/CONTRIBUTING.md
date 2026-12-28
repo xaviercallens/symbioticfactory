@@ -22,7 +22,7 @@ We are decentralizing gigaton-scale carbon removal. We need a planetary coalitio
 
 ## 🧬 Chemists / Bio-Hackers
 **Current Bounties:**
-* Improve the $Ag/WO_3$ Z-Scheme photocatalyst synthesis protocol to increase solar-to-CO conversion efficiency using garage-accessible chemicals.
+* ~~Improve the $Ag/WO_3$ Z-Scheme photocatalyst synthesis protocol to increase solar-to-CO conversion efficiency using garage-accessible chemicals.~~ **This bounty is withdrawn.** [SAFETY.md](../SAFETY.md) §2 withdraws the home-build CO protocol, so we are not asking anyone to make that step work better in a garage. In its place: the three CO-free experiments in [Z_Scheme_Photocatalyst_Synthesis.md](../04_FIRE_Biorefinery/wetware_chemistry/Z_Scheme_Photocatalyst_Synthesis.md) §5 — photocatalyst characterisation, $CO_2$ uptake without reduction, and the Wood-Ljungdahl step fed from a certified cylinder rather than a home reactor — all of which need the same skills and none of which generate CO at home.
 * Test alternative algal strains (*Nannochloropsis*, *Scenedesmus*) for higher lipid content and report growth curves.
 * Establish a P2P mailing network for sharing high-lipid halotolerant microalgae and extreme gas-fermenting bacterial strains.
 
