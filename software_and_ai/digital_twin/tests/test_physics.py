@@ -19,6 +19,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 TWIN_DIR = Path(__file__).resolve().parents[1]
@@ -317,12 +318,75 @@ def test_full_flowsheet_closes_and_reports_eroi(flowsheet):
 # MDO: CO2 mass transfer has the units of a mass flow
 # ---------------------------------------------------------------------------
 def test_co2_transfer_is_a_mass_flow():
-    """`kla * V * co2_flow` had units of m3·kg/s² and fixed 0.5% of the feed."""
+    """`kla * V * co2_flow` had units of m3·kg/s² and fixed 0.5% of the feed.
+
+    This test used to assert that more than 10% of the injected CO2 was
+    fixed. That was a PROXY for the dimensional error, not the error itself:
+    the broken expression happened to return 0.5%, so a magnitude floor
+    caught it. The proxy stopped distinguishing the two things it has to
+    distinguish once kLa came from kla_correlation.py instead of the asserted
+    0.05 /s. At the correlated 10.86 /h, mass transfer genuinely binds and
+    7.4% of the feed is fixed -- a real physical limit, which a floor at 10%
+    would report as a units bug.
+
+    So the magnitude floor is replaced by the dimensional property itself,
+    which is strictly stronger: the capacity must equal kLa × V × C_sat and
+    must scale linearly in each of the three. The broken form, being
+    proportional to the CO2 FLOW, does not scale with C_sat at all and fails
+    the third check whatever its magnitude.
+    """
     pytest.importorskip("openmdao", reason="openmdao is not installed")
     mdo = _load("00_Orchestrator/factory_mdo_model.py", "sf_mdo_units")
     prob = mdo.build_and_run()
     injected = float(prob.get_val('co2_flow_rate')[0])
     absorbed = float(prob.get_val('co2_absorbed')[0])
     assert 0.0 < absorbed <= injected
-    assert absorbed / injected > 0.1, \
-        f"only {absorbed/injected*100:.2f}% of the CO2 is fixed"
+
+    kla_per_hour = float(prob.get_val('kla', units='1/h')[0])
+    volume = float(prob.get_val('reactor_volume')[0])
+    saturation = float(prob.get_val('water.co2_saturation_kg_m3')[0])
+    capacity = (kla_per_hour / 3600.0) * volume * saturation
+
+    # Transfer-limited here, so what reaches the algae is capacity times the
+    # biological terms -- never more than the capacity itself.
+    assert capacity < injected, \
+        "at the correlated kLa, mass transfer is supposed to bind"
+    assert absorbed <= capacity + 1e-15
+
+    # The dimensional claim: linear in each factor, separately.
+    water = mdo.WATERModule()
+    water.setup()
+
+    def capacity_of(kla_h, vol, sat):
+        outputs = {}
+        inputs = {'kla': kla_h, 'reactor_volume': vol,
+                  'co2_saturation_kg_m3': sat, 'co2_flow_rate': 1.0e9,
+                  'led_frequency': 25.0, 'freshwater_rate': 0.0}
+        water.compute(inputs, _CapturingOutputs(outputs))
+        # co2_flow_rate is set far above any capacity, so the dissolved term
+        # is the capacity and the fixed term is a fixed multiple of it.
+        return outputs['co2_absorbed']
+
+    base = capacity_of(kla_per_hour, volume, saturation)
+    assert capacity_of(2.0 * kla_per_hour, volume, saturation) == \
+        pytest.approx(2.0 * base, rel=1e-12), "not linear in kLa"
+    assert capacity_of(kla_per_hour, 3.0 * volume, saturation) == \
+        pytest.approx(3.0 * base, rel=1e-12), "not linear in volume"
+    assert capacity_of(kla_per_hour, volume, 5.0 * saturation) == \
+        pytest.approx(5.0 * base, rel=1e-12), \
+        "not linear in CO2 saturation -- this is the check the old " \
+        "`kla * V * co2_flow` form fails, because it never used C_sat"
+
+
+class _CapturingOutputs(dict):
+    """Minimal stand-in for an OpenMDAO outputs vector, for the unit check."""
+
+    def __init__(self, store):
+        super().__init__()
+        self._store = store
+
+    def __setitem__(self, key, value):
+        self._store[key] = float(np.asarray(value).reshape(-1)[0])
+
+    def __getitem__(self, key):
+        return self._store[key]

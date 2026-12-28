@@ -42,6 +42,52 @@ _eroi = _load_sibling('eroi.py', 'sf_eroi')
 _photo = _load_sibling('photocatalysis.py', 'sf_photocatalysis')
 _carbon = _load_sibling('energy_carbon.py', 'sf_energy_carbon')
 
+
+def _load_twin_module(relative_to_twin, name):
+    """Import a twin module by path, before the classes below are defined."""
+    spec = importlib.util.spec_from_file_location(
+        name, Path(__file__).resolve().parents[1] / relative_to_twin)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_kla = _load_twin_module('02_WATER_Simulations/kla_correlation.py', 'sf_kla')
+
+#: The sparger's operating point, as idaes_master_flowsheet.py states it for
+#: the same reactor. kLa is a function of the superficial gas velocity, so it
+#: cannot be a constant: these two numbers are what makes it one.
+SPARGER_GAS_FLOW_M3_S = 2.1e-5
+SPARGER_CROSS_SECTION_M2 = 0.01
+KLA_REGIME = 'NANOBUBBLE'
+
+#: kLa at that operating point, 1/h, from kla_correlation.py and checked by
+#: its own unit guard. NOT a literal.
+#:
+#: This model used to declare `add_input('kla', val=0.05, units='1/s')`.
+#: kla_correlation.py exists to remove exactly that figure, and names this
+#: file in its docstring as one of the two that carried it; the flowsheet was
+#: corrected and this model was missed. 0.05 /s is 180 /h, and
+#: `assert_kla_is_per_hour` REFUSES the number under either reading of the
+#: unit: 180 /h exceeds the 150 /h design envelope, and 0.05 /h is below
+#: every measured photobioreactor value and is flagged as a per-second figure
+#: in a per-hour field. A value its own repository rejects twice over cannot
+#: be this model's input.
+#:
+#: The input below is therefore declared in 1/h -- never 1/s, which is the
+#: unit error that let 180 /h look small -- and defaults to this.
+KLA_PER_HOUR = _kla.assert_kla_is_per_hour(
+    _kla.kla_per_hour(
+        _kla.superficial_gas_velocity(SPARGER_GAS_FLOW_M3_S,
+                                      SPARGER_CROSS_SECTION_M2),
+        regime=KLA_REGIME)['kla_per_hour'])
+
+#: What this model declared instead, in 1/s. Kept so a test can pin that it
+#: is gone and that the correlation does not reproduce it.
+LEGACY_ASSERTED_KLA_PER_SECOND = _kla.LEGACY_ASSERTED_KLA_PER_SECOND
+
+_SECONDS_PER_HOUR = 3600.0
+
 #: What this model DECLARED as its lighting load until the photon budget
 #: was applied to it. Kept so a test can pin that it is no longer used.
 #: The flowsheet's equivalent 200 W was corrected one release earlier;
@@ -56,8 +102,13 @@ OBJECTIVE_REFERENCE_EROI = 0.0322
 
 #: What the UNSCALED driver stopped at, and what the scaled one reaches.
 #: Kept so a test can pin that the scaling is load-bearing, not decoration.
-UNSCALED_DRIVER_STOPS_AT_EROI = 0.032206
-SCALED_DRIVER_REACHES_EROI = 0.037198
+#: Re-measured when kLa came from the correlation: 0.032206 and 0.037198
+#: before, which were the same two points on a factory 9.9x too large. The
+#: 15.5% improvement the scaling buys is almost unchanged, because EROI here
+#: is very nearly scale-invariant -- which is exactly why the kLa error could
+#: not be seen in the objective.
+UNSCALED_DRIVER_STOPS_AT_EROI = 0.032074
+SCALED_DRIVER_REACHES_EROI = 0.037041
 
 #: Dry fraction of the wet biomass stream (the rest is water).
 DRY_FRACTION_OF_WET_BIOMASS = 0.15
@@ -125,8 +176,11 @@ class WATERModule(om.ExplicitComponent):
                         desc='Freshwater from SUN module')
         self.add_input('co2_flow_rate', val=0.001, units='kg/s',
                         desc='CO2 injection rate')
-        self.add_input('kla', val=0.05, units='1/s',
-                        desc='Volumetric mass transfer coefficient')
+        self.add_input('kla', val=KLA_PER_HOUR, units='1/h',
+                        desc='Volumetric mass transfer coefficient, 1/h, from '
+                             'kla_correlation.py at the sparger operating '
+                             'point. NEVER 1/s: that unit is what let the '
+                             'previous 0.05 (= 180 /h) look small.')
         self.add_input('co2_saturation_kg_m3', val=1.45, units='kg/m**3',
                         desc='CO2 solubility at the bubble pressure (Henry). '
                              '1.45 kg/m3 is ~1 atm CO2 at 25 C')
@@ -152,7 +206,13 @@ class WATERModule(om.ExplicitComponent):
         # The previous expression was kla * V * co2_flow_rate, whose units are
         # m3*kg/s^2 -- not a mass flow at all -- and which returned 0.5% of the
         # injected CO2 where the master flowsheet assumes 70%.
-        co2_capacity = (inputs['kla'] * inputs['reactor_volume']
+        #
+        # kla arrives in 1/h, which is the only unit kla_correlation.py will
+        # carry, so the division is where it becomes a rate per second. The
+        # conversion is explicit and on one line on purpose: the whole defect
+        # this replaces was a 1/h figure sitting in a field labelled 1/s.
+        kla_per_second = inputs['kla'] / _SECONDS_PER_HOUR
+        co2_capacity = (kla_per_second * inputs['reactor_volume']
                         * inputs['co2_saturation_kg_m3'])
 
         # You cannot dissolve more than you inject.
@@ -471,6 +531,10 @@ def build_and_run(heat_recovery_fraction=None):
     prob.set_val('solar_irradiance', 800.0)  # W/m² (typical mid-latitude)
     prob.set_val('co2_flow_rate', 0.005)     # 5 g/s CO2 injection
     prob.set_val('reactor_volume', 0.100)    # 100L photobioreactor
+    # kLa from the correlation, in 1/h, re-checked at the point of use. Set
+    # explicitly rather than left to the input's default so that the value the
+    # optimizer runs on is visibly the one kla_correlation.py returns.
+    prob.set_val('kla', _kla.assert_kla_is_per_hour(KLA_PER_HOUR), units='1/h')
     # Measured effectiveness of the baseline economizer, not a target.
     prob.set_val('heat_recovery_fraction', heat_recovery_fraction)
 
@@ -491,6 +555,10 @@ def build_and_run(heat_recovery_fraction=None):
     print("=" * 70)
     print(f"  Driver converged:        {'yes' if converged else 'NO'}")
     print(f"  Heat recovery used:      {heat_recovery_fraction*100:.1f}% (measured)")
+    print(f"  kLa used:                {prob.get_val('kla', units='1/h')[0]:.2f} /h "
+          f"(kla_correlation.py, {KLA_REGIME}; was "
+          f"{LEGACY_ASSERTED_KLA_PER_SECOND} /s = "
+          f"{LEGACY_ASSERTED_KLA_PER_SECOND * 3600:.0f} /h declared)")
     print(f"  Systemic EROI:           {prob.get_val('eroi')[0]:.2f}")
     print(f"  EROI Gate (> 3.5):       {'✅ PASS' if prob.get_val('eroi')[0] > 3.5 else '❌ FAIL'}")
     print(f"  ---")
@@ -531,11 +599,21 @@ def build_and_run(heat_recovery_fraction=None):
         print("  ⚠️  BOUNDARY SOLUTION — not an interior optimum:")
         for line in at_bound:
             print(f"        {line}")
-        print("      With the current Z-scheme yields, exhaust CO₂ converted")
-        print("      straight to ethanol carries more energy per kg than CO₂")
-        print("      fixed into algae and liquefied, so the optimizer reduces")
-        print("      algal growth as far as it is allowed to. Fix the yield")
-        print("      assumptions before reading these values as a design.")
+        # This used to read that the optimizer was SUPPRESSING algal growth,
+        # which was true while the Z-scheme credited ethanol from a fraction
+        # of the exhaust. Both of that explanation's premises are now gone:
+        # the ethanol stream is zero until a catalyst inventory exists
+        # (photocatalysis.py), and with kLa taken from the correlation the CO2
+        # transfer is the binding limit. led_frequency now runs to its UPPER
+        # bound, i.e. the optimizer RAISES growth. Saying the opposite would
+        # be a stale explanation, which is its own kind of wrong answer.
+        print("      Every exported stream scales with the biomass, and so")
+        print("      does the lighting load, so the ratio between them is")
+        print("      flat in scale. What the optimizer is actually doing is")
+        print("      diluting the one term that does NOT scale -- the 150 W")
+        print("      pump, the last asserted load in this model -- by making")
+        print("      the factory as large as its bounds allow. That is a")
+        print("      statement about an un-measured constant, not a design.")
         print("=" * 70)
 
     return prob
