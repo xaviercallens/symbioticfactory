@@ -55,3 +55,31 @@ Any PR that modifies `hardware/` files in the FIRE module **must** include:
 - Updated pressure ratings and safety factors.
 - A Code_Aster FEA screenshot or report showing SF $> 1.67$. **No such report exists yet** — `htl_autoclave_fea.comm` cannot run, so this requirement is currently unmeetable from this repository alone. Until it can, treat the HTL pressure figures as unverified and follow `SAFETY.md` on certified vessels.
 - Explicit review by at least 2 contributors before merge.
+
+---
+
+## 📋 Which template to use
+
+| What you have | Where it goes |
+|---|---|
+| A physical measurement — of anything | **Measurement result** issue. This is the most useful contribution to this project; `VALIDATION_DATASET.md` has eleven empty rows. A result that *contradicts* a model figure is the better outcome, not a worse one. |
+| A figure the code does not support, a stale document, two files that contradict each other | **Modelling disagreement** issue. Show the arithmetic. |
+| Something broken in the code or the hardware docs | **Bug / hardware failure** issue. |
+| A build instruction, firmware fault or procedure that could **injure someone who followed it** | **Do not open a public issue.** Use the private route in [SECURITY.md](../SECURITY.md). Safety reports are handled with the same priority, and by the same private channel, as security reports. |
+| Credentials or private data committed to the repository | Same private route — [SECURITY.md](../SECURITY.md). |
+
+## 🧭 What this project is, and what that means for a PR
+
+This is an **exploratory design study**. Nothing in it has been built or
+validated, and `check_gates.py` fails 6 of 6 of its own design gates on purpose.
+Two consequences for contributors:
+
+* **No threshold is to be moved to make a gate pass.** If a gate is unreachable,
+  the finding is that it is unreachable — say so, with the numbers. A PR that
+  relaxes 3.5, 0.2 or 85% to clear a gate will be declined.
+* **A refutation is a contribution.** Showing that a figure in this repository
+  cannot be supported is as welcome as improving one, and the gate count rising
+  is a good outcome. State it plainly; the project's credibility rests on
+  saying honestly what does not work.
+
+Do not claim a result that the code in your PR does not produce.

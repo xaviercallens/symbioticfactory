@@ -1,21 +1,317 @@
-# 🌍 The Symbiotic Factory (OS-WEFC-v1.0)
-**The Open-Source Hardware, Software, and Wetware Blueprint for Planetary Regeneration.**
+# The Symbiotic Factory (OS-WEFC)
 
-[![License: CERN-OHL-S](https://img.shields.io/badge/License-CERN--OHL--S-blue.svg)](https://cern.ch/cern-ohl)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
-[![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
-[![Design Gate](https://img.shields.io/badge/Design_Gates-0_of_6_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+**An exploratory, open-source design study of a closed-loop Water–Energy–Food–Carbon biorefinery — and a digital twin whose job is to find out whether it works.**
 
-Welcome to the **Symbiotic Factory**. This repository contains the canonical, open-source engineering specifications to build a closed-loop, carbon-negative Water-Energy-Food-Carbon (WEFC) biorefinery. 
+[![License: CERN-OHL-S](https://img.shields.io/badge/Hardware-CERN--OHL--S-blue.svg)](https://cern.ch/cern-ohl)
+[![License: GPL v3](https://img.shields.io/badge/Software-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![Design Gates](https://img.shields.io/badge/Design_Gates-0_of_6_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
+[![Status](https://img.shields.io/badge/Status-exploratory%3A_nothing_built-lightgrey.svg)](#status-exploratory)
+[![Contributions](https://img.shields.io/badge/Contributions-wanted-brightgreen.svg)](.github/CONTRIBUTING.md)
 
-By mapping advanced thermodynamics, hydrodynamics, and synthetic biology to the four classical elements of nature—**SUN, WATER, TERRE (EARTH), and FIRE**—we interconnect a system where the waste of one module is the absolute required feedstock of the next.
+## Status: exploratory
 
-Whether you are building a 50-liter prototype in a garage or designing a $500,000 \text{ m}^3$ industrial facility, the physics remain identical. **This is the blueprint to hack the planet back to health.**
+Nothing in this repository has been built. Nothing in it has been validated
+against hardware or against an experiment. No module has been assembled, no
+firmware has been run on a board, no char has been made and no algae have been
+grown. What exists is a set of mechanical and chemical design documents, an
+ESP32 firmware tree, and a digital twin — a few thousand lines of Python that
+evaluates the design's own physics and reports where it fails.
 
-<p align="center">
-  <img src="docs/Symbiotic FActory.jpg" alt="The Symbiotic Factory — WEFC Biorefinery Architecture" width="800"/>
-</p>
+It fails comprehensively. The design gate run ends on the line **"The design is
+NOT cleared for physical construction"** with **6 of 6 gates failing**, and no
+threshold has ever been moved to make one pass:
+
+```bash
+cd software_and_ai/digital_twin && python check_gates.py   # exits 1
+```
+
+```
+  ❌ FAIL  Systemic EROI > 3.5 (flowsheet design point)     0.03
+  ❌ FAIL  Biochar O:C < 0.2 at 500 °C                   0.247
+  ❌ FAIL  HX thermal recovery > 85% (baseline)          25.2%
+  ❌ FAIL  Net CO2 < 0 at 19.6 g/kWh                     +0.38
+  ❌ FAIL  Shear question decidable (trichome length measured)   ABSENT
+  ❌ FAIL  Char characterised (O:C measured for this feedstock)   ABSENT
+```
+
+That is the point of publishing it. A design study earns nothing by announcing
+that it works; it earns something by stating precisely which of its own
+assumptions it has already destroyed, and what measurement would settle each of
+the rest. This README is organised around that: what the twin **refutes**, what
+is still only **measurable**, where the repository **disagrees with itself**,
+and what a contributor can pick up.
+
+**Do not build from these numbers.** Read [SAFETY.md](./SAFETY.md) before
+touching any hardware or chemistry here; one protocol (the carbon-monoxide
+step, §2) is withdrawn outright and must not be built or operated.
+
+---
+
+## What the simulations refute
+
+These are the repository's own results, produced by the code in it. Each one
+contradicts something an earlier revision of this project asserted.
+
+**The Ag/WO₃ CO-to-ethanol step is off by five to eight orders of magnitude.**
+Published photoreduction activities are reported *per gram of catalyst per
+hour*. The flowsheet's 0.437 kg/h of ethanol needs ~1.6 kg/h of CO, which at the
+best Z-scheme WO₃ activity in the literature (145 µmol·g⁻¹·h⁻¹) requires **393
+kg of catalyst**; at pristine WO₃, 21,920 kg. The protocol specified **0.5 g**.
+The ethanol stream is therefore now credited as **zero**, not as "30% of exhaust
+CO₂" — a factor that had no source and the wrong dimensions.
+→ `software_and_ai/digital_twin/00_Orchestrator/photocatalysis.py`,
+`04_FIRE_Biorefinery/wetware_chemistry/Z_Scheme_Photocatalyst_Synthesis.md`.
+The garage-scale CO build is **withdrawn on safety grounds**: see
+[SAFETY.md](./SAFETY.md) §2.
+
+**Struvite cannot close the nitrogen loop.** Struvite is MgNH₄PO₄·6H₂O — one
+nitrogen per phosphorus — while the culture needs sixteen (Redfield). So
+struvite recovery covers at most **6.25%** of the nitrogen demand at *any*
+recovery efficiency, against a previously published 24.5% closure. And since
+nothing in this repository models precipitation at all, the honest figure today
+is **0.8%** for both nitrogen and phosphorus: the old 24.5% and 88.6% came from
+coefficients multiplied into the aqueous stream with no recovery step anywhere.
+→ `02_WATER_Simulations/nutrient_recovery.py`.
+
+**The lighting load was understated by three orders of magnitude.** The EROI
+gate used to read 3.75 and pass. That rested on a 200 W asserted LED load where
+the photon budget needs **713 kW** at the flowsheet setpoints (807 kW at the
+MDO's optimum). The load is now derived from the photon budget rather than
+asserted, and EROI falls to **0.0328**.
+→ `00_Orchestrator/energy_carbon.py`, `00_Orchestrator/eroi.py`.
+
+**Biomass was inflated 3.4× by an inverted ratio.** The flowsheet produced 1.8
+kg of dry biomass per kg of CO₂ fixed. That is the ratio upside down: dry algal
+biomass is ~50.5% carbon, so 1 kg of CO₂ yields **0.54 kg** of biomass. Biomass
+is now derived from a carbon balance and every block reports its mass residual.
+→ `00_Orchestrator/factory_mdo_model.py:168-173`.
+
+**The dielectric correlation was applied outside its range.** The old model used
+a 0–100 °C fit at 300 °C and returned εᵣ = 57.7, missing the organic-solvent
+transition that is the entire thermodynamic basis for HTL. Tabulated IAPWS data
+gives ≈20.7. The same fix exposed a second error: at the documented 15 MPa,
+water **boils at 342 °C**, so the 370 °C setpoint holds steam (εᵣ ≈ 1.5) and
+needs ≥ 21 MPa.
+→ `04_FIRE_Simulations/htl_subcritical.py`.
+
+**The heat exchanger is worse than documented, and 85% is unreachable by
+length.** `U` is now computed from the geometry and flow rather than asserted at
+150 W/(m²·K); it comes out at **87 W/(m²·K)**, and baseline recovery at 2 m is
+**25.2%**, not the 39% the old asserted `U` gave. The shortest tube reaching the
+85% gate is **28.04 m** — 14× the baseline — and even that overshoots to 89.0%,
+because the target falls inside a correlation discontinuity where the cold side
+crosses Re = 3000. **No length yields exactly 85%.** Nor does heat recovery
+rescue EROI: at a 107× shortfall the gate is *not reachable by recovery alone*,
+so `recovery_needed_for_gate()` returns `None`.
+→ `04_FIRE_Simulations/heat_exchanger_model.py`.
+
+**Several "solver" scripts never call the solver they are named after.** The
+modules credited to Cantera, COBRApy, IDAES and MEEP import none of them; they
+are hand-fitted algebraic correlations in numpy, several centred on the very
+setpoints they appear to validate (the *Clostridium* pH table is two Gaussians
+centred on pH 5.8 and 6.4). The LED-frequency curve rises monotonically and is
+then clipped, so it has **no interior optimum** — its "best" frequency is always
+the top of whatever range you sweep. Those pins have been removed from
+`requirements.txt` rather than left implying an engine that is not there.
+→ [SIMULATION_REPORT.md § known defects](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects).
+
+**The char may not be recalcitrant, and it has never been measured.** Gate 2
+reports O:C = 0.247 at the 500 °C setpoint against a 0.2 threshold — but that
+0.247 comes from a curve whose shape belongs to *lignocellulosic* biochar, while
+this kiln is fed hydrochar from the HTL of microalgae, and the nearest measured
+**algal** char at 500 °C is **0.632**, 2.6× higher
+([Amrullah et al. 2022](https://doi.org/10.3390/su14063233)). Gate 6 fails
+because nobody has run an elemental analysis on the char *this* kiln makes. The
+IPCC 2019 Refinement also keys permanence on H:C_org, not O:C, and this twin
+computes neither H:C nor organic carbon.
+
+**Under review:** whether the code should refuse to return a permanence fraction
+at all is the subject of open
+[PR #11](https://github.com/xaviercallens/symbioticfactory/pull/11), which
+argues that the thresholds previously attributed to IPCC 2019 look like the
+European Biochar Certificate's, and that the measured H:C puts this char above
+both bands. On `main` today, `energy_carbon.py` still returns
+`BIOCHAR_PERMANENCE_FRACTION`. **The question is open**; this README does not
+pre-empt it.
+
+**There is no light-transfer model in this twin, and the growth model it has is
+off by one to two orders of magnitude.** `chlorella_flux.py` is a hand-fitted
+algebraic model, and its own docstring says so: the productivity it reports
+(~42 g/L/day) is *"one to two orders of magnitude above measured Chlorella
+values (typically 0.5–2 g/L/day), so treat it as a relative trend at best"*
+(`05_WETWARE_Simulations/chlorella_flux.py:45-51`). There is no radiative
+transfer anywhere in the twin: `a_light`, the specific illuminated area that
+governs a photobioreactor's light-limited ceiling, does not appear in this
+repository at all, and neither does any validated light-transfer formulation.
+That is the single largest hole in the model, and closing it is the
+**first-order contribution task** below.
+
+Open [PR #16](https://github.com/xaviercallens/symbioticfactory/pull/16) is
+building a staged photobioreactor twin in that direction, validated against
+published points. It is not on `main`; read the PR rather than this README for
+what it does.
+
+**The carbon sign turns on the lighting chain, not on the grid.** Gate 4 fails
+at +0.38 kg CO₂e per kg of dry biomass on RTE's 19.6 gCO₂e/kWh French
+production grid — a net **source** at 1.21×. Break-even at the default
+parameters is 16.2 gCO₂e/kWh, below every national grid and below dedicated
+utility PV at ~41. But that is a statement about *these parameters*, not a wall:
+the reactor draws **112.8 kWh/kg** and could draw up to 93.4 and still be a
+sink, a **17% cut**, and `energy_carbon.py` reports that **24 of 27 buildable
+lighting configurations flip the sign** on the French grid — the least demanding
+being simply dropping the 1.3× auxiliary multiplier, with today's luminaires
+(3.2 µmol/J) and no change to efficiency. At both physical ceilings
+(4.5 µmol/J, 1.8 g/mol on light) the draw falls to **34.3 kWh/kg** and
+break-even rises to **53.3 gCO₂e/kWh** — above the French grid and above
+dedicated PV. On the EU average of 210 gCO₂e/kWh, 0 of 27 flip it. The module's
+own conclusion is the one to quote: *improving the grid cannot fix this;
+improving the reactor can.* (This is an **operational** balance only: embodied
+carbon of the reactor, the LEDs, the nutrients and the CO₂ supply chain are all
+excluded, and all of them make it worse. The figure is a lower bound.)
+→ `00_Orchestrator/energy_carbon.py:87-96`; run it to reproduce the sweep.
+
+---
+
+## What is only measurable, not modelled
+
+Eleven quantities are listed in
+[VALIDATION_DATASET.md](software_and_ai/digital_twin/VALIDATION_DATASET.md) and
+every one of them is empty. The file is empty **on purpose**: it is the
+project's register of what it does not know. Three gate the design directly:
+
+| # | Measurement | Why it blocks a gate |
+|---|---|---|
+| 4 | **Trichome length distribution** (µm, calibrated micrographs, n ≥ 200) | Gate 5 is *undecidable* without it. At design pump power the Kolmogorov length is 51 µm against a 200–500 µm filament — the eddies are already smaller than the cell, which is the opposite of the "no shear problem" the design documents concluded from a 50 Pa threshold with no source for this organism. |
+| 2, 3 | **Photon flux at the wall and at the centre** (µmol·m⁻²·s⁻¹, same run) | The entire lighting energy budget, and therefore EROI and the carbon sign, rest on an attenuation the project has never measured. |
+| 5 | **Dry weight** (g·L⁻¹, filter → rinse → 105 °C to constant mass) | Every productivity figure here is a model output with no measured counterpart. |
+
+Also waiting: **ICP-OES phosphorus partition** across feed, biocrude, hydrochar
+and liquor (rows 7–9, which is what would replace the 0.8% guess with a number);
+**char H:C and organic carbon at the real feedstock** (gate 6, and the
+precondition for any permanence claim); kLa by dynamic gassing-out; CO₂ cylinder
+mass loss by gravimetry; and ion chromatography for sodium and sulphate
+accumulation per loop cycle.
+
+A single filled row here is worth more to this project than any amount of
+further modelling. If you measure one, open an issue with the raw data.
+
+---
+
+## Known internal disagreements
+
+A contributor will hit these. They are listed rather than quietly reconciled,
+because picking a winner is itself a judgement someone should defend.
+
+* **CO₂ per kg of dry biomass: 1.83 or 1.8504?** `energy_carbon.py:146` sets
+  `CO2_FIXED_PER_KG_DRY_BIOMASS = 1.83` as a constant, repeated across eleven
+  sites. `factory_mdo_model.py:172` recomputes it inline as
+  `0.505 × 44.01 / 12.011` = **1.8504**. The two are ~1.1% apart and neither
+  cites the other.
+* **µmax for *Chlorella*: 0.4 /d here, 1.44 /d in OpenCycloInitiative.**
+  `chlorella_flux.py:63` sets `MU_MAX_PER_DAY = 0.4`, inside a measured band of
+  0.344–0.84 that its own docstring cites. The sister project
+  [OpenCycloInitiative](https://github.com/xaviercallens/OpenCycloInitiative)
+  models the same organism at 1.44 /d. Both cannot be right for the same strain
+  and the same conditions.
+* **Known stale in `SIMULATION_REPORT.md`.** Its heat-exchanger section (§6,
+  and the summary at lines 255–289) still reports **39% baseline recovery** and
+  **"85% needs 14.8 m"**. The code now computes **25.2%** and **28.04 m with no
+  length giving exactly 85%**, as shown above. The same section's claim that
+  "34.5% recovery clears the 3.5 gate" no longer holds either: at a 107×
+  shortfall the gate is unreachable by recovery alone. The report has not been
+  regenerated; trust `heat_exchanger_model.py` and `check_gates.py` over it.
+  (Fixing `SIMULATION_REPORT.md` is a good first contribution — see the issues.)
+
+---
+
+## Run it yourself
+
+Every command below was executed against this branch before it was written.
+Python 3.11+ works; 3.14 was used here.
+
+```bash
+git clone https://github.com/xaviercallens/symbioticfactory.git
+cd symbioticfactory/software_and_ai/digital_twin
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Run the test suite — **346 tests, all passing** (they pin the project's own
+refutations in place, so that a regression that quietly re-inflates a figure
+fails CI):
+
+```bash
+pytest tests -q
+```
+
+Run the gates. This is the number that matters; it **exits 1**:
+
+```bash
+python check_gates.py
+```
+
+Reproduce individual results:
+
+```bash
+python 00_Orchestrator/eroi.py                       # EROI 0.0328 flowsheet / 0.0372 MDO
+python 00_Orchestrator/photocatalysis.py             # 393 kg of catalyst vs the 0.5 g specified
+python 04_FIRE_Simulations/heat_exchanger_model.py   # 25.2% at 2 m; 28.04 m for the 85% gate
+python run_digital_twin.py --module ALL              # every phase; non-zero exit if any fails
+```
+
+The firmware tree has **never been run on hardware**. Read
+[`software_and_ai/esp32_firmware/README.md`](software_and_ai/esp32_firmware/README.md)
+before energising a heater: it tells you to fit a thermal cutout, and why.
+
+---
+
+## Open questions for the maintainer
+
+These are not contributor tasks; they need a decision from the project owner,
+and they are tracked as issues.
+
+* **The LICENSE file delivers no licence.** It is a nine-line notice naming
+  CERN-OHL-S and GPLv3 and ending *"(Full license texts to be added by
+  contributors)"*. No text has been added. Until it is, the licensing of this
+  repository is indeterminate, which blocks anyone who needs to clear a
+  contribution with an employer. Choosing a licence is the owner's call, not a
+  contributor's.
+* **Which EROI definition the gate should measure** — the flowsheet's design
+  point (0.0328) or the MDO's optimum (0.0372), where 2 of 3 design variables
+  sit on a bound, which the MDO itself flags as not a design.
+* **Whether the 500 °C pyrolysis setpoint moves to 554 °C** (the O:C < 0.2
+  crossing in this correlation) or the millennial-permanence claim is withdrawn.
+
+---
+
+## How to contribute
+
+Read [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md), then
+[SAFETY.md](./SAFETY.md), then [SECURITY.md](./SECURITY.md) if you have found a
+safety or security problem that should not be filed in public.
+
+The most useful contributions here, in order:
+
+1. **Wire a validated light-transfer model into the twin** — Cornet & Dussap's
+   formulation, or another with a published validation set — replacing the
+   hand-fitted algebraic growth model in `chlorella_flux.py`. The twin has no
+   radiative transfer at all and no notion of specific illuminated area
+   (`a_light`), while the model it does have overstates productivity by one to
+   two orders of magnitude on its own admission. Everything downstream — the
+   lighting load, EROI, the carbon sign — inherits that error. This is the
+   single most valuable piece of work in the repository.
+2. **A filled row in `VALIDATION_DATASET.md`** with the raw data. Anything else
+   is modelling on top of modelling.
+3. **Finding another figure this repository cannot support.** Open an issue with
+   the file, the line and the arithmetic. A refutation is a contribution; the
+   gate count going *up* is a good outcome.
+4. **Regenerating `SIMULATION_REPORT.md`** from the code as it now stands.
+5. **Replacing a hand-fitted correlation with the solver it is named after**, or
+   finishing the relabelling.
+
+Issue templates for a bug, a measurement result and a modelling disagreement are
+in [.github/ISSUE_TEMPLATE](.github/ISSUE_TEMPLATE). Please do not open a PR
+that claims a result the code in it does not produce.
 
 ---
 
@@ -55,7 +351,7 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 
 Before bending any steel, we are stress-testing the core scientific assumptions with a **Digital Twin**. See the [full simulation report →](software_and_ai/digital_twin/SIMULATION_REPORT.md) | [Interactive Dashboard →](software_and_ai/digital_twin/dashboard.html)
 
-> **⚠️ Read this before trusting any number below.** The design **fails all six of its gates, and no gate passes** (systemic EROI 0.0328 vs 3.5; biochar O:C 0.247 vs 0.2 at the 500 °C design point — and that 0.247 comes from a curve fitted to nothing whose shape belongs to *lignocellulosic* biochar, while the nearest measured **algal** char at 500 °C is **0.632**, 2.6× higher, and this kiln's own feedstock has never been characterised at all; 39% heat recovery vs 85%; net operational CO₂ +0.38 kg/kg dry vs < 0; the shear question is undecidable because the trichome length distribution has never been measured; and the char this kiln makes has never had an elemental analysis). Nutrient closure is **0.8% for both** nitrogen and phosphorus: the previous 7.4% and 26.6% came from two asserted coefficients multiplied into the aqueous stream mass with no recovery step at all, crediting the plant with nutrients no equipment here recovers. The published 88.6% phosphorus closure would need 95.5% of the feed's phosphorus in the liquor at the best published recovery, against the 80% a 2025 review gives; the published 24.5% nitrogen closure is 3.9× what struvite can return at any recovery, because struvite is one nitrogen per phosphorus and the culture needs sixteen. The EROI gate used to read 3.75 and pass; that figure rested on a 200 W asserted LED load where the photon budget needs ~768 kW, inflating EROI about 100×, and the load is now derived rather than asserted. What was left of it rested on an ethanol stream converted from "30% of exhaust CO₂" — a factor with no source and the wrong dimensions, since CO production scales with catalyst mass, and the project specifies half a gram of Ag/WO₃ against the ~393 kg that stream would need at the best published WO₃ activity. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
+> **⚠️ Read this before trusting any number below.** The design **fails all six of its gates, and no gate passes** (systemic EROI 0.0328 vs 3.5; biochar O:C 0.247 vs 0.2 at the 500 °C design point — and that 0.247 comes from a curve fitted to nothing whose shape belongs to *lignocellulosic* biochar, while the nearest measured **algal** char at 500 °C is **0.632**, 2.6× higher, and this kiln's own feedstock has never been characterised at all; 25.2% heat recovery vs 85% (the 39% that stood here came from an asserted U of 150 W/(m²·K); U is now computed at 87); net operational CO₂ +0.38 kg/kg dry vs < 0; the shear question is undecidable because the trichome length distribution has never been measured; and the char this kiln makes has never had an elemental analysis). Nutrient closure is **0.8% for both** nitrogen and phosphorus: the previous 7.4% and 26.6% came from two asserted coefficients multiplied into the aqueous stream mass with no recovery step at all, crediting the plant with nutrients no equipment here recovers. The published 88.6% phosphorus closure would need 95.5% of the feed's phosphorus in the liquor at the best published recovery, against the 80% a 2025 review gives; the published 24.5% nitrogen closure is 3.9× what struvite can return at any recovery, because struvite is one nitrogen per phosphorus and the culture needs sixteen. The EROI gate used to read 3.75 and pass; that figure rested on a 200 W asserted LED load where the photon budget needs ~713 kW, inflating EROI about 100×, and the load is now derived rather than asserted. What was left of it rested on an ethanol stream converted from "30% of exhaust CO₂" — a factor with no source and the wrong dimensions, since CO production scales with catalyst mass, and the project specifies half a gram of Ag/WO₃ against the ~393 kg that stream would need at the best published WO₃ activity. Run `python software_and_ai/digital_twin/check_gates.py` to reproduce; it exits 1. Beyond the gates, several figures in this section come from models with known defects, listed in [SIMULATION_REPORT.md](software_and_ai/digital_twin/SIMULATION_REPORT.md#known-defects): the scripts named after Cantera, COBRApy, IDAES and MEEP do not import or use those solvers — they are hand-fitted algebraic correlations fitted to nothing, several of them centred on the very setpoints they appear to validate. **Nothing here is validated. Do not build from these numbers.**
 
 ### 📊 Digital Twin Dashboard
 
@@ -132,8 +428,12 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 > **⚠️ The EROI story has changed.** With one shared EROI definition — exported
 > fuel energy over net purchased energy, with incident sunlight excluded from
 > both sides and heat recovery taken from the exchanger model rather than
-> assumed — the factory returns **EROI = 0.0328** at the exchanger's measured 39%
-> recovery, and the 3.5 gate needs only **34.5%** recovery, not 85%.
+> assumed — the factory returns **EROI = 0.0328** at the exchanger's computed 25.2%
+> recovery. The 3.5 gate is **not reachable by heat recovery alone**:
+> `recovery_needed_for_gate()` returns `None`, because even perfect recovery
+> leaves the shortfall at ~107×. (An earlier revision of this section said 34.5%
+> recovery would clear the gate. That was computed against the asserted U and no
+> longer holds.)
 >
 > The old **2.04** came from a different and indefensible definition: it counted
 > the 1472 W of absorbed sunlight as an energy *output* while applying no heat
@@ -141,10 +441,22 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 > calculation that no code performed; `eroi.py` now answers the inverse question
 > directly.
 >
-> The heat exchanger is still badly undersized, but the fix is bigger than
-> documented: the sweep that used to stop at 10 m now runs to 40 m and finds
-> that 85% needs **14.8 m** of this 25 mm concentric geometry — the published
-> "≥ 8 m" gives 74% — or U raised from 150 to ~1100 W/(m²·K) at the present 2 m.
+> The heat exchanger is worse than documented. `U` is now an *output* of the
+> geometry, the flow and the properties rather than an input, and it comes out
+> at **87 W/(m²·K)** against the 150 previously asserted — a factor of ~1.7,
+> which is why the old model reported 39.0% recovery where the computed one
+> reports **25.2%**. The shortest tube reaching the 85% gate is **28.04 m**
+> (14× the baseline), and it overshoots to 89.0%: the target falls inside a
+> correlation discontinuity where the cold side crosses Re = 3000 and the model
+> moves from the laminar correlation to Gnielinski, so **no length yields
+> exactly 85%**. Raising the flow into the turbulent regime or adding surface
+> are design changes, not parameter changes. And no amount of tube fixes the
+> cold side being modelled with water properties when the real stream is a
+> non-Newtonian algal slurry with no measured rheology in this project: the
+> recovery figure is an **upper bound**, not a prediction.
+>
+> `SIMULATION_REPORT.md` has not been regenerated and still carries the old
+> 39% and 14.8 m. See "Known internal disagreements" above.
 
 <p align="center">
   <img src="software_and_ai/digital_twin/heat_exchanger_report.png" alt="Heat Exchanger Optimization — Recovery vs Tube Length" width="700"/>
@@ -152,36 +464,25 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 
 ---
 
-### 🚀 Quickstart Guide
+### 🚀 Where to go next
 
-1.  **Clone the Repository**
-    ```bash
-    git clone https://github.com/xaviercallens/symbioticfactory.git
-    cd symbioticfactory
-    ```
+The commands for the digital twin are in
+**[Run it yourself](#run-it-yourself)** above; they are not repeated here, so
+there is only one copy to keep correct.
 
-2.  **Review Safety Protocols (⚠️ CRITICAL)**
-    Before touching any hardware or wetware, you MUST read and understand `SAFETY.md`. This architecture deals with high pressure, caustic chemicals, and toxic gasses.
-
-3.  **Boot the Cybernetic Nervous System**
-    Navigate to `software_and_ai/` to flash the ESP32 firmware and launch the Python edge-modeling scripts.
-    **⚠️ The firmware has never been run on hardware.** Read [`software_and_ai/esp32_firmware/README.md`](software_and_ai/esp32_firmware/README.md) before energising a heater: it tells you to fit a thermal cutout, and why.
-
-4.  **Run the Digital Twin First**
-    ```bash
-    cd software_and_ai/digital_twin
-    pip install -r requirements.txt
-    python run_digital_twin.py --module ALL   # runs every phase; non-zero exit if any fails
-    python check_gates.py                     # EROI / O:C / heat-recovery gates
-    pytest tests                              # regression tests
-    ```
-    `check_gates.py` currently exits 1: the design does not meet its own gates. Fix that before committing to physical construction.
-
-5.  **Hardware & Wetware Assembly**
-    Navigate to the specific module directory (e.g., `01_SUN_Desalination/`) and open its individual `README.md` to find the OpenSCAD files, build guides, and chemical synthesis protocols for that specific subsystem.
-
-6.  **Test & Scale the Factory**
-    Once individual modules are built, read the [Scaling & Testing Guide](SCALING_AND_TESTING_GUIDE.md) to learn how to integrate them into a continuous WEFC closed-loop system, execute the 4-phase commissioning protocol, and scale the technology from a backyard prototype to a megawatt-class industrial facility.
+* **Before any hardware or wetware:** read [SAFETY.md](./SAFETY.md). This
+  architecture involves high pressure, caustic chemicals and toxic gas, and one
+  protocol in it is withdrawn outright.
+* **Firmware:** `software_and_ai/esp32_firmware/`. **It has never been run on
+  hardware.** Read
+  [its README](software_and_ai/esp32_firmware/README.md) before energising a
+  heater — it tells you to fit a thermal cutout, and why.
+* **A single module:** open that module's own `README.md`
+  (e.g. `01_SUN_Desalination/`) for the OpenSCAD files, build guides and
+  synthesis protocols.
+* **Integration and scale:** the
+  [Scaling & Testing Guide](SCALING_AND_TESTING_GUIDE.md) describes the intended
+  commissioning protocol. Nothing in it has been executed.
 
 ---
 
