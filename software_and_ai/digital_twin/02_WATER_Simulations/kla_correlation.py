@@ -2,7 +2,7 @@
 Symbiotic Factory — CO2 volumetric mass transfer coefficient (kLa)
 ==================================================================
 Module: 02_WATER_Simulations / kla_correlation.py
-License: GNU GPLv3
+License: MIT
 
 kLa as a function of superficial gas velocity, with a plateau, a cap, and a
 unit guard.

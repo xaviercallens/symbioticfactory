@@ -1,6 +1,6 @@
 # 🌍 MECHANICAL PLAN: Module III - TERRE
 **Designation:** TLUD (Top-Lit Updraft) Double-Barrel Gasifier  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## 1. System Objective
 Thermochemical stabilization of waste biomass into Polycyclic Aromatic Carbon (PAC) via slow, anaerobic pyrolysis. Produces a permanent ($>1000$ yr) soil amendment and the carbon matrix for Module SUN.

@@ -2,7 +2,7 @@
 Symbiotic Factory — Digital Twin Gate Check
 ===========================================
 Module: check_gates.py
-License: GNU GPLv3
+License: MIT
 
 Evaluates the five design gates the project claims to enforce, straight from
 the simulation code, and exits non-zero if any of them is not met.

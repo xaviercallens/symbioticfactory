@@ -83,3 +83,29 @@ Two consequences for contributors:
   saying honestly what does not work.
 
 Do not claim a result that the code in your PR does not produce.
+
+## 📜 Licensing of contributions
+
+This repository is **[MIT](../LICENSE)** throughout — software, firmware, digital
+twin, hardware designs, CAD, wetware protocols and documentation, under one
+licence, with the full text in [`LICENSE`](../LICENSE).
+
+**By opening a pull request you agree that your contribution is licensed under
+MIT.** There is no separate CLA and nothing to sign.
+
+Two things worth knowing:
+
+* **Do not add code or data you did not write and cannot relicense.** If a
+  correlation, a dataset, a CAD part or a code fragment comes from somewhere
+  else, say so in the PR and name its licence — do not paste it in under a
+  blanket MIT header. Where its licence is incompatible, cite the source and
+  reimplement, or link to it instead of vendoring it.
+* **Dependencies keep their own licences.** The firmware pulls third-party
+  Arduino libraries at build time (`software_and_ai/esp32_firmware/platformio.ini`)
+  and the twin depends on the packages in
+  `software_and_ai/digital_twin/requirements.txt`. MIT applies to this
+  repository's own contents, not to those.
+
+This supersedes an earlier dual notice (CERN-OHL-S for hardware, GPLv3 for
+software) that delivered neither licence text. If you find a file still naming
+the old licences, that is a bug — open an issue or fix it in a PR.

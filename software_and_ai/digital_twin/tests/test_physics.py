@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — physics regression tests
 ============================================
-License: GNU GPLv3
+License: MIT
 
 Pins the physics corrections:
 

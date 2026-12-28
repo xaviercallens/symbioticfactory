@@ -1,6 +1,6 @@
 # 💧 MECHANICAL PLAN: Module II - WATER
 **Designation:** Nano-Bubbling Algal Cycloreactor  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## 1. System Objective
 To achieve hyper-productive $CO_2$ absorption and algal biomass generation. The mechanics maximize gas-liquid mass transfer (via Laplace-pressured nano-bubbles) and bypass photoinhibition via a hydrodynamically induced "flashing-light" effect.

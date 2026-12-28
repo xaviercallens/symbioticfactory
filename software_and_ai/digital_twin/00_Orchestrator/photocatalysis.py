@@ -2,7 +2,7 @@
 Symbiotic Factory — the Ag/WO3 photocatalytic CO2 -> CO step, sized
 ===================================================================
 Module: 00_Orchestrator / photocatalysis.py
-License: GNU GPLv3
+License: MIT
 
 WHY THIS MODULE EXISTS
 ----------------------

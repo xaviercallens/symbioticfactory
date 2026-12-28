@@ -1,7 +1,7 @@
 # 💡 KiCad Schematic: WS2812B LED Pulse Driver for Cycloreactor
 
 **Module II (WATER) — Electronics**  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## Overview
 

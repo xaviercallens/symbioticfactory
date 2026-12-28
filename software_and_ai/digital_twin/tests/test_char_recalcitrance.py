@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — char recalcitrance tests
 ============================================
-License: GNU GPLv3
+License: MIT
 
 The O:C gate decides whether the biochar counts as millennial sequestration,
 and it was fed by a curve fitted to nothing that took no feedstock argument.

@@ -2,8 +2,7 @@
 
 **An exploratory, open-source design study of a closed-loop Water–Energy–Food–Carbon biorefinery — and a digital twin whose job is to find out whether it works.**
 
-[![License: CERN-OHL-S](https://img.shields.io/badge/Hardware-CERN--OHL--S-blue.svg)](https://cern.ch/cern-ohl)
-[![License: GPL v3](https://img.shields.io/badge/Software-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Design Gates](https://img.shields.io/badge/Design_Gates-0_of_6_pass-critical.svg)](software_and_ai/digital_twin/SIMULATION_REPORT.md)
 [![Status](https://img.shields.io/badge/Status-exploratory%3A_nothing_built-lightgrey.svg)](#status-exploratory)
 [![Contributions](https://img.shields.io/badge/Contributions-wanted-brightgreen.svg)](.github/CONTRIBUTING.md)
@@ -270,12 +269,6 @@ before energising a heater: it tells you to fit a thermal cutout, and why.
 These are not contributor tasks; they need a decision from the project owner,
 and they are tracked as issues.
 
-* **The LICENSE file delivers no licence.** It is a nine-line notice naming
-  CERN-OHL-S and GPLv3 and ending *"(Full license texts to be added by
-  contributors)"*. No text has been added. Until it is, the licensing of this
-  repository is indeterminate, which blocks anyone who needs to clear a
-  contribution with an employer. Choosing a licence is the owner's call, not a
-  contributor's.
 * **Which EROI definition the gate should measure** — the flowsheet's design
   point (0.0328) or the MDO's optimum (0.0372), where 2 of 3 design variables
   sit on a bound, which the MDO itself flags as not a design.
@@ -494,5 +487,25 @@ there is only one copy to keep correct.
 ---
 
 ## 📜 License
-* **Hardware & Wetware:** [CERN Open Hardware License v2 — Strongly Reciprocal (CERN-OHL-S)](https://cern.ch/cern-ohl)
-* **Software & AI:** [GNU General Public License v3 (GPLv3)](https://www.gnu.org/licenses/gpl-3.0)
+
+**[MIT](LICENSE)** — all of it: the software, the firmware, the digital twin,
+the hardware designs, the CAD, the wetware protocols and the documentation. One
+licence over the whole repository, with the full text in
+[`LICENSE`](LICENSE).
+
+Contributions are accepted under the same licence. By opening a pull request you
+agree that your contribution is licensed under MIT; there is no separate CLA.
+
+This replaces an earlier dual notice (CERN-OHL-S for hardware, GPLv3 for
+software) that **delivered neither licence text** — it was nine lines ending
+*"(Full license texts to be added by contributors)"*, so GitHub detected no
+licence and the repository read as all rights reserved. MIT was chosen by the
+project owner; see [#20](https://github.com/xaviercallens/symbioticfactory/issues/20).
+
+Note that MIT covers *this repository's* contents only. The ESP32 firmware pulls
+third-party Arduino libraries at build time (`platformio.ini`), and the digital
+twin depends on packages listed in `requirements.txt`; **those keep their own
+licences** and are not relicensed here.
+
+MIT carries no warranty. That is not a formality in a repository describing
+pressure vessels and toxic gas — read [SAFETY.md](./SAFETY.md).

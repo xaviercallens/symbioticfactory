@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — photocatalytic CO2 -> CO sizing tests
 =========================================================
-License: GNU GPLv3
+License: MIT
 
 Two things are pinned here. First, that CO production has the right SHAPE:
 proportional to catalyst mass and to activity, so it cannot be a fraction of

@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — Clostridium autoethanogenum pH selectivity
 Module: 05_WETWARE_Simulations / clostridium_flux.py
-License: GNU GPLv3
+License: MIT
 
 Product selectivity of the Wood-Ljungdahl pathway in Clostridium
 autoethanogenum against pH.

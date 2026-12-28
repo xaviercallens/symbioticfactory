@@ -1,7 +1,7 @@
 /*
  * control_logic.h — the decisions the Symbiotic Factory firmware makes,
  * with none of the hardware it makes them about.
- * License: GNU GPLv3
+ * License: MIT
  *
  * Everything here is deliberately free of <Arduino.h>: no pins, no millis(),
  * no Serial, no floating hardware state. Timestamps and sensor readings come

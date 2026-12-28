@@ -18,7 +18,7 @@ symbioticfactory/
 │
 ├── README.md                      # The Master Blueprint (Copy & paste from below)
 ├── SAFETY.md                      # CRITICAL: High-pressure (HTL) & Bio-safety guidelines
-├── LICENSE                        # CERN-OHL-S (Hardware) & GNU GPLv3 (Software)
+├── LICENSE                        # MIT (whole repository)
 │
 ├── ☀️ 01_SUN_Desalination/        # Module 1: Plasmonic Solar Evaporator
 │   ├── hardware/                  # CAD (.STEP, .STL) for floating acrylic housings & gutters
@@ -56,8 +56,7 @@ symbioticfactory/
 # 🌍 The Symbiotic Factory (OS-WEFC-v1.0)
 **The Open-Source Hardware, Software, and Wetware Blueprint for Planetary Regeneration.**
 
-[![License: CERN-OHL-S](https://img.shields.io/badge/License-CERN--OHL--S-blue.svg)](https://cern.ch/cern-ohl)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
 

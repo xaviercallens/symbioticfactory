@@ -2,7 +2,7 @@
 Symbiotic Factory Digital Twin — NASA OpenMDAO System Optimizer
 ==============================================================
 Module: 00_Orchestrator / factory_mdo_model.py
-License: GNU GPLv3
+License: MIT
 
 This script uses NASA Glenn Research Center's OpenMDAO framework to perform
 Multidisciplinary Design Optimization (MDO) across all four modules of the

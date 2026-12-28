@@ -1,6 +1,6 @@
 # ☀️ MECHANICAL PLAN: Module I - SUN
 **Designation:** Plasmonic Interfacial Solar Steam Generator (ISSG)  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## 1. System Objective
 To passively desalinate seawater, toxic brine, or wastewater using zero electricity. The system utilizes Localized Surface Plasmon Resonance (LSPR) and capillary nanoconfinement to break the theoretical limits of 1-Sun solar evaporation, delivering ultra-pure $H_2O$ to the WATER module.
