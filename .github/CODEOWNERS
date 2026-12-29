@@ -1,0 +1,36 @@
+# Code owners for the Symbiotic Factory
+#
+# This file routes review requests. It does NOT enforce review: GitHub only
+# requires a code owner's approval when branch protection on `main` is
+# configured with "Require review from Code Owners", and that setting is not
+# enabled on this repository today. See the "Branch protection on main"
+# section of .github/CONTRIBUTING.md.
+#
+# Every path listed below exists in this repository. Paths are not guessed.
+
+# Default owner for everything in the repo.
+*                                               @xaviercallens
+
+# --- Firmware -------------------------------------------------------------
+# Runs on the hardware and actuates heaters, pumps and valves. A mistake here
+# is a physical mistake, not a failing test.
+/software_and_ai/esp32_firmware/                @xaviercallens
+
+# --- Safety documents -----------------------------------------------------
+# SAFETY.md carries the CO build withdrawal (§2) and the CO2 / electrical
+# sections (§4, §5). SECURITY.md is added by PR #19; the entry is listed here
+# so it is covered the moment that PR lands.
+/SAFETY.md                                      @xaviercallens
+/SECURITY.md                                    @xaviercallens
+
+# --- Design gates ---------------------------------------------------------
+# check_gates.py decides whether the design point passes or fails, and the
+# guard tests are what keep the withdrawals and the stated figures honest.
+/software_and_ai/digital_twin/check_gates.py    @xaviercallens
+/software_and_ai/digital_twin/tests/            @xaviercallens
+
+# --- CI -------------------------------------------------------------------
+# The workflows are what run the gates. Weakening a workflow weakens every
+# gate above it without touching a single threshold.
+/.github/workflows/                             @xaviercallens
+/.github/CODEOWNERS                             @xaviercallens

@@ -55,3 +55,33 @@ Any PR that modifies `hardware/` files in the FIRE module **must** include:
 - Updated pressure ratings and safety factors.
 - A Code_Aster FEA screenshot or report showing SF $> 1.67$. **No such report exists yet** — `htl_autoclave_fea.comm` cannot run, so this requirement is currently unmeetable from this repository alone. Until it can, treat the HTL pressure figures as unverified and follow `SAFETY.md` on certified vessels.
 - Explicit review by at least 2 contributors before merge.
+
+## 🔒 Branch protection on `main`
+
+**None of this is enforced today.** The rules below are what this project
+expects of a change to `main`; GitHub is not currently configured to require
+any of them. Branch protection is a repository setting, and only the
+repository owner (@xaviercallens) can turn it on. Until they do, treat the
+list as convention, not as a control — the contribution workflow above is
+the only thing standing between a change and `main`.
+
+What is expected, and what is **not** yet in place:
+
+| Expectation | Enforced today |
+| --- | --- |
+| Review required before a merge to `main` — at least one approval, and for the safety-critical paths in [CODEOWNERS](CODEOWNERS) an approval from the code owner | **No** |
+| Required status checks — the digital-twin tests, the firmware unit tests and the design gates must report before a merge is allowed | **No** |
+| No direct pushes to `main` — every change arrives through a pull request | **No** |
+
+Two things are worth saying plainly:
+
+* [CODEOWNERS](CODEOWNERS) routes review requests to the owner for the
+  firmware, the safety documents, the design gates and the CI workflows. It
+  routes them. It does **not** require an approval unless branch protection is
+  configured with "Require review from Code Owners".
+* The design-gate check currently exits non-zero on the published design
+  point, by design (see step 2 of the workflow above). If required status
+  checks are ever switched on, that gate has to be handled deliberately —
+  either the design point moves, or the gate is excluded from the required
+  set and the reason is written down. Switching it on without deciding that
+  would block every merge.
