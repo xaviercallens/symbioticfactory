@@ -25,7 +25,7 @@ pytest>=8.0.0
 # embeds its own dielectric table and stays numpy-only at run time. It is
 # uncommented and installed in CI because a cross-check that skips is not a
 # cross-check -- it had been skipping in every CI run since it was written.
-iapws>=1.5.4              # IAPWS-95 / IAPWS-97 reference implementation
+iapws>=1.5.5              # IAPWS-95 / IAPWS-97 reference implementation
 
 # scipy was on this list until twin/integrate.py imported it directly; it is
 # now listed above under the same rule that removed it, which is that a
