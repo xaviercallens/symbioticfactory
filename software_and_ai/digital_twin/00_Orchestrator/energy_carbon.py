@@ -357,6 +357,20 @@ BIOCHAR_CARBON_FRACTION = 0.75
 #: measures O:C, not H:C, and its design point FAILS its own recalcitrance
 #: target (O:C 0.247 against < 0.2, see check_gates.py), so the conservative
 #: tier is the only defensible one here.
+#:
+#: TO BE REVIEWED OR IMPROVED -- WHICH FRAMEWORK APPLIES IS NOT DECIDED.
+#: Two frameworks give different answers and this twin has not chosen between
+#: them: the IPCC 2019 Refinement keys permanence on H:Corg (and at this
+#: char's H:C of 1.012 gives NO tier at all, a harsher verdict than the 0.5
+#: below), while the European Biochar Certificate keys it differently and
+#: would admit char this twin's own gate rejects. That choice is Xav's and is
+#: deliberately left open; pull request #11 proposes one answer and is NOT
+#: merged. Until it is settled, 0.5 is a placeholder standing in for a
+#: decision, not a measurement.
+#:
+#: What would make it moot: measure H:Corg and organic carbon on the kiln's
+#: own feed (issue #25). Neither has been measured, which is why gate 6 fails
+#: and why ipcc_permanence_fraction() is allowed to return None.
 BIOCHAR_PERMANENCE_FRACTION = 0.5
 
 _M_CO2_OVER_C = 44.01 / 12.011

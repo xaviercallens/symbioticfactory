@@ -7,6 +7,25 @@ License: MIT
 A hand-fitted algebraic model of Chlorella productivity against light/dark
 cycling frequency and dissolved CO2.
 
+TO BE REVIEWED OR IMPROVED -- FITTED TO NOTHING
+-----------------------------------------------
+"Hand-fitted" is literal: no parameter in this module was regressed against
+data, and several are centred on the setpoints the module appears to
+validate. It now returns 0.70 g/L/day at the design point, inside the
+measured 0.5-2.0 band -- it returned ~42 g/L/day until the mu_max correction,
+which is twenty times the optimistic end of the literature. Being inside the
+band is not evidence: the model has no light-transfer term at all, so it
+cannot know whether photons reach the culture's interior, and the flashing-
+light enhancement it applies has no measured support left.
+
+What would settle it, in order of what it would buy:
+  1. A validated light-transfer model (issue #22). Without one, productivity
+     is an assertion whatever number it carries.
+  2. A growth curve measured on THIS strain under THIS lighting -- the same
+     measurement OpenCycloInitiative needs, which would also decide whether
+     mu_max is 0.4 /d here or 1.44 /d there (issue #27).
+Until then read every figure from this module as an ORDER OF MAGNITUDE.
+
 THIS IS NOT A FLUX BALANCE ANALYSIS AND DOES NOT USE COBRAPY. There is no
 stoichiometric matrix, no linear program and no genome-scale model here: just
 a saturating sigmoid in frequency multiplied by Monod kinetics in CO2.

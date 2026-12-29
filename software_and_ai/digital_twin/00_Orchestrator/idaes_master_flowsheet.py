@@ -169,6 +169,29 @@ class WATERCycloreactor(UnitBlock):
                  kla_regime='NANOBUBBLE', gas_flow_m3_s=2.1e-5,
                  cross_section_m2=0.01, carbon_utilization_efficiency=None):
         super().__init__("WATER")
+
+        # TO BE REVIEWED OR IMPROVED -- THIS ATTRIBUTE IS A DEAD STORE.
+        # `self.volume` is written here and read NOWHERE, in this file or any
+        # other. The block sizes biomass from the CO2 FEED RATE through a
+        # carbon balance, so the reactor volume plays no part: construct this
+        # with volume_m3=0.1 or volume_m3=10.0 and the dry biomass out is
+        # bit-for-bit identical.
+        #
+        # That matters because of what the volume would have implied. At the
+        # defaults (0.1 m3, 0.005 kg CO2/s, CUE 0.65) the dry biomass is
+        # 1.756e-3 kg/s, which over 100 L is an implied volumetric
+        # productivity of 1517.5 g/L/day -- against 0.70 g/L/day from
+        # chlorella_flux.py for the same organism, and a measured band of
+        # 0.5-2.0. The flowsheet is not claiming 1517 g/L/day; it is not
+        # claiming any productivity at all, which is the defect. It assumes
+        # the culture can absorb whatever CO2 the sparger delivers.
+        #
+        # What would fix it: make biomass the MINIMUM of the carbon balance
+        # and volume x productivity, so that an oversized CO2 feed is reported
+        # as unabsorbed instead of silently becoming biomass. That changes
+        # numbers, so it is not done here. See issue #22 (no validated
+        # light-transfer model) -- the productivity ceiling has to come from
+        # somewhere before this minimum means anything.
         self.volume = volume_m3
         self.co2_rate = co2_rate_kg_s
         # WAS `self.kla = 0.05  # 1/s`, i.e. 180 /h: above every measured

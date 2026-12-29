@@ -222,6 +222,18 @@ def ipcc_permanence_fraction(hc_ratio):
 
     Returns None above H:Corg 0.7: the Refinement gives no tier there, and
     inventing one would be the whole problem this module exists to fix.
+
+    TO BE REVIEWED OR IMPROVED: this function implements ONE framework. The
+    European Biochar Certificate keys permanence differently and would admit
+    char that gate 6 rejects; which of the two this project reports against is
+    an open decision belonging to the maintainer (pull request #11 proposes an
+    answer and is not merged). Returning None is honest under the IPCC and
+    would not be under the EBC, so the choice changes the output, not just the
+    citation.
+
+    It is also unmeasured at the root: `is_measured_for_this_feedstock()` is
+    False, and H:Corg here is interpolated from published ALGAL char rather
+    than measured on the kiln's own feed (issue #25).
     """
     for (low, high), fraction in IPCC_HC_TIERS.items():
         if low <= hc_ratio < high:
