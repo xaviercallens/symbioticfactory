@@ -2,7 +2,7 @@
 Symbiotic Factory — hydrodynamic stress on a filamentous alga
 =============================================================
 Module: 02_WATER_Simulations / hydrodynamic_stress.py
-License: GNU GPLv3
+License: MIT
 
 Replaces a single shear-stress threshold with the Kolmogorov length, and says
 plainly that the question cannot be closed without a measurement this project

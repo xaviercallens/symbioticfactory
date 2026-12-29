@@ -1,6 +1,6 @@
 /*
  * test_control_logic.c — host-compiled tests for the firmware's decisions.
- * License: GNU GPLv3
+ * License: MIT
  *
  * No hardware, no Arduino core, no PlatformIO: just the header under test.
  *
@@ -346,6 +346,464 @@ static void test_doser_waits_for_mixing(void)
           "the next dose comes after the dwell");
 }
 
+
+/* -------------------------------------------------------------------- */
+static void test_fault_codes_say_which_fault_it_was(void)
+{
+    /* These two were inverted against the enum's own comments, and nothing
+     * caught it because the suite never asserted either code --
+     * sf_temp_fault_name() was the one function no test ever entered. Whoever
+     * reads the fault has to decide whether to re-seat a connector or replace a
+     * sensor, and the firmware was telling them the opposite of the truth. */
+    sf_interlock_t lk;
+    uint32_t t;
+
+    /* Driver failure: no successful conversion -> STALE. */
+    sf_interlock_init(&lk);
+    for (t = 0u; t <= SF_TEMP_STALE_MS + 100u; t += 100u) {
+        (void)sf_interlock_update(&lk, 25.0f, false, t);
+    }
+    CHECK(lk.tripped, "a dead driver must trip the interlock");
+    CHECK(lk.reason == SF_TEMP_FAULT_STALE,
+          "a dead driver is STALE, not %s", sf_temp_fault_name(lk.reason));
+
+    /* Driver fine, value nonsense -> RANGE. */
+    sf_interlock_init(&lk);
+    for (t = 0u; t <= SF_TEMP_STALE_MS + 100u; t += 100u) {
+        (void)sf_interlock_update(&lk, -200.0f, true, t);
+    }
+    CHECK(lk.tripped, "an out-of-range reading must trip the interlock");
+    CHECK(lk.reason == SF_TEMP_FAULT_RANGE,
+          "a nonsense value is RANGE, not %s", sf_temp_fault_name(lk.reason));
+
+    /* Above the cutoff -> OVER, and it must outrank the others. */
+    sf_interlock_init(&lk);
+    (void)sf_interlock_update(&lk, SF_TEMP_CUTOFF_C + 1.0f, true, 0u);
+    CHECK(lk.reason == SF_TEMP_FAULT_OVER,
+          "over the cutoff is OVER, not %s", sf_temp_fault_name(lk.reason));
+
+    /* NaN fails the range test; the driver said it was fine, so RANGE. */
+    sf_interlock_init(&lk);
+    for (t = 0u; t <= SF_TEMP_STALE_MS + 100u; t += 100u) {
+        (void)sf_interlock_update(&lk, NAN, true, t);
+    }
+    CHECK(lk.reason == SF_TEMP_FAULT_RANGE, "NaN is a RANGE fault");
+
+    /* Above 125 C but below the cutoff is outside what a DS18B20 can report. */
+    sf_interlock_init(&lk);
+    for (t = 0u; t <= SF_TEMP_STALE_MS + 100u; t += 100u) {
+        (void)sf_interlock_update(&lk, 126.0f, true, t);
+    }
+    CHECK(lk.tripped, "126 C is not a reading a DS18B20 can produce");
+
+    /* Every name is reachable and distinct -- this function had zero coverage. */
+    CHECK(strcmp(sf_temp_fault_name(SF_TEMP_OK), "OK") == 0, "OK name");
+    CHECK(strcmp(sf_temp_fault_name(SF_TEMP_FAULT_RANGE),
+                 sf_temp_fault_name(SF_TEMP_FAULT_STALE)) != 0,
+          "RANGE and STALE must not share a name");
+    CHECK(strlen(sf_temp_fault_name(SF_TEMP_FAULT_OVER)) > 0, "OVER name");
+    CHECK(strlen(sf_temp_fault_name((sf_temp_fault_t)99)) > 0,
+          "an unknown code still names itself");
+}
+
+/* -------------------------------------------------------------------- */
+static void test_interlock_error_branches(void)
+{
+    /* gcov showed 13 branch outcomes never taken, every one an error path or a
+     * clamp -- the parts that only run when something is already wrong. */
+    sf_interlock_t lk;
+    sf_relay_t r;
+    uint32_t t;
+
+    /* A single dropped conversion is not a fault, but it is not a licence to
+     * heat either. */
+    sf_interlock_init(&lk);
+    CHECK(sf_interlock_update(&lk, 30.0f, true, 0u), "a good reading permits heat");
+    CHECK(!sf_interlock_update(&lk, 30.0f, false, 100u),
+          "one dropped conversion holds the heater off");
+    CHECK(!lk.tripped, "but does not latch");
+    CHECK(sf_interlock_update(&lk, 30.0f, true, 200u), "and recovers");
+
+    /* Re-trip while already latched must not overwrite the first reason: the
+     * first fault is the one worth knowing. */
+    sf_interlock_init(&lk);
+    (void)sf_interlock_update(&lk, SF_TEMP_CUTOFF_C + 1.0f, true, 0u);
+    CHECK(lk.reason == SF_TEMP_FAULT_OVER, "latched on OVER");
+    for (t = 100u; t <= SF_TEMP_STALE_MS + 1000u; t += 100u) {
+        (void)sf_interlock_update(&lk, -200.0f, true, t);
+    }
+    CHECK(lk.reason == SF_TEMP_FAULT_OVER,
+          "a later fault must not rewrite the latched reason (now %s)",
+          sf_temp_fault_name(lk.reason));
+    CHECK(lk.tripped_at_ms == 0u, "nor the time it tripped");
+
+    /* A latched interlock stays latched through any number of good readings. */
+    for (t = SF_TEMP_STALE_MS + 1000u; t < SF_TEMP_STALE_MS + 60000u; t += 1000u) {
+        CHECK(!sf_interlock_update(&lk, 30.0f, true, t),
+              "a latched interlock does not clear itself");
+    }
+    sf_interlock_reset(&lk, 0u);
+    CHECK(sf_interlock_update(&lk, 30.0f, true, 1000u),
+          "only a human reset clears it");
+
+    /* sf_relay_force_off on a relay that is already open. */
+    sf_relay_init(&r, SF_RELAY_WINDOW_MS, SF_RELAY_MIN_DWELL_MS);
+    sf_relay_force_off(&r, 0u);
+    CHECK(!r.on, "force_off on an open relay leaves it open");
+    sf_relay_force_off(&r, 100u);
+    CHECK(!r.on, "and again");
+    /* ...and on one that is closed. */
+    sf_relay_init(&r, SF_RELAY_WINDOW_MS, SF_RELAY_MIN_DWELL_MS);
+    (void)sf_relay_update(&r, 1.0f, 0u);   /* first call starts the window */
+    (void)sf_relay_update(&r, 1.0f, SF_RELAY_MIN_DWELL_MS + 1u);
+    CHECK(r.on, "full duty closes the relay once the dwell allows the edge");
+    sf_relay_force_off(&r, SF_RELAY_MIN_DWELL_MS + 2u);
+    CHECK(!r.on, "force_off opens a closed relay regardless of dwell");
+
+    /* Duty outside [0, 1], including NaN. */
+    sf_relay_init(&r, SF_RELAY_WINDOW_MS, SF_RELAY_MIN_DWELL_MS);
+    (void)sf_relay_update(&r, 5.0f, 0u);
+    (void)sf_relay_update(&r, 5.0f, SF_RELAY_MIN_DWELL_MS + 1u);
+    CHECK(r.on, "duty above 1 clamps to on, not to something undefined");
+    sf_relay_init(&r, SF_RELAY_WINDOW_MS, SF_RELAY_MIN_DWELL_MS);
+    CHECK(!sf_relay_update(&r, -3.0f, 0u), "duty below 0 clamps to off");
+    sf_relay_init(&r, SF_RELAY_WINDOW_MS, SF_RELAY_MIN_DWELL_MS);
+    CHECK(!sf_relay_update(&r, NAN, 0u), "a NaN duty must not energise anything");
+
+    /* Frequency outside the accepted band, and a rejected calibration. */
+    /* sf_led_half_period_us CLAMPS an out-of-band frequency into the valid
+     * band -- deliberately, so a nonsense setpoint becomes the slowest safe
+     * blink rather than a division by zero. It is the deliverability helpers
+     * that refuse to answer. */
+    CHECK(sf_led_half_period_us(0.0f) == sf_led_half_period_us(SF_LED_MIN_HZ),
+          "0 Hz clamps to the minimum rather than dividing by zero");
+    CHECK(sf_led_half_period_us(-5.0f) == sf_led_half_period_us(SF_LED_MIN_HZ),
+          "and so does a negative frequency");
+    CHECK(sf_led_max_loop_period_us(0.0f) == 0u,
+          "but 0 Hz has no loop-period requirement");
+    CHECK(sf_led_max_loop_period_us(-5.0f) == 0u, "nor does a negative one");
+    CHECK(sf_led_max_loop_period_us(NAN) == 0u, "nor does NaN");
+    CHECK(!sf_temp_setpoint_is_valid(-50.0f), "a setpoint below freezing");
+    CHECK(!sf_temp_setpoint_is_valid(500.0f), "a setpoint above the cutoff");
+    CHECK(!sf_temp_setpoint_is_valid(NAN), "a NaN setpoint");
+}
+
+/* -------------------------------------------------------------------- */
+static void test_ph_counts_plausibility(void)
+{
+    /* A disconnected ADC rails to 0 or full scale. sf_ph_from_counts clamps
+     * its RESULT to [0, 14], so both came out as a clean pH 0.00 or pH 14.00 --
+     * inside the band the doser accepts, and an unambiguous instruction to dose
+     * in one direction forever. */
+    sf_ph_calibration_t cal;
+    sf_ph_calibration_clear(&cal);
+    CHECK(!sf_ph_counts_plausible(&cal, 2350),
+          "nothing is plausible without a calibration");
+
+    /* The same realistic inverting board as above: pH 4.01 -> 2600 counts,
+     * pH 6.86 -> 2100, so the span is 500 counts. */
+    cal.counts_low = 2600;
+    cal.have_low = true;
+    cal.counts_high = 2100;
+    cal.have_high = true;
+    CHECK(sf_ph_calibration_is_valid(&cal), "two points calibrate");
+
+    CHECK(sf_ph_counts_plausible(&cal, 2350), "mid-span is plausible");
+    CHECK(sf_ph_counts_plausible(&cal, 2600), "the low buffer is plausible");
+    CHECK(sf_ph_counts_plausible(&cal, 2100), "the high buffer is plausible");
+    CHECK(sf_ph_counts_plausible(&cal, 2800), "a little outside is still a pH");
+
+    CHECK(!sf_ph_counts_plausible(&cal, 0),
+          "a railed-low ADC is not a pH 14 reading");
+    CHECK(!sf_ph_counts_plausible(&cal, 4095),
+          "a railed-high ADC is not a pH 0 reading");
+    CHECK(!sf_ph_counts_plausible(&cal, -1), "a negative count is not a reading");
+
+    /* And the thing that made this dangerous: the clamp hides it. */
+    CHECK(CLOSE(sf_ph_from_counts(&cal, 0), 14.0, 0.01),
+          "a railed ADC still yields a confident pH %.2f",
+          (double)sf_ph_from_counts(&cal, 0));
+    CHECK(CLOSE(sf_ph_from_counts(&cal, 4095), 0.0, 0.01),
+          "and so does the other rail");
+}
+
+/* -------------------------------------------------------------------- */
+static void test_dose_guard_latches(void)
+{
+    sf_dose_guard_t g;
+    bool a, b;
+    uint32_t i;
+
+    /* Normal operation is not obstructed. */
+    sf_dose_guard_init(&g);
+    CHECK(sf_dose_guard_update(&g, 5.5f, true, true, false, &a, &b, 1000u),
+          "a trustworthy reading permits dosing");
+    CHECK(a && !b, "and passes the requested direction through");
+    CHECK(!sf_dose_guard_locked(&g), "without latching");
+
+    /* An untrustworthy reading permits nothing. */
+    sf_dose_guard_init(&g);
+    CHECK(!sf_dose_guard_update(&g, 0.0f, false, true, false, &a, &b, 1000u),
+          "a railed probe must not dose");
+    CHECK(!a && !b, "and nothing is allowed through");
+    CHECK(sf_dose_guard_locked(&g), "and it latches");
+    CHECK(g.reason == SF_DOSE_LOCK_UNTRUSTWORTHY, "named %s",
+          sf_dose_lock_name(g.reason));
+    CHECK(!sf_dose_guard_update(&g, 5.5f, true, false, false, &a, &b, 90000u),
+          "a latched guard does not clear itself when the probe recovers");
+    sf_dose_guard_reset(&g);
+    CHECK(sf_dose_guard_update(&g, 5.5f, true, true, false, &a, &b, 91000u),
+          "only a human reset clears it");
+
+    /* Both directions at once is a controller fault, not a tie. */
+    sf_dose_guard_init(&g);
+    CHECK(!sf_dose_guard_update(&g, 5.5f, true, true, true, &a, &b, 0u),
+          "acid and base at once must not dose");
+    CHECK(g.reason == SF_DOSE_LOCK_BOTH_WANTED, "named %s",
+          sf_dose_lock_name(g.reason));
+
+    /* An empty reagent bottle: paced doses, forever, pH never moves. This is
+     * the case the pacing logic cannot see, because every dose it allows is
+     * correctly spaced. */
+    sf_dose_guard_init(&g);
+    for (i = 0u; i < SF_DOSE_MAX_UNRESPONSIVE + 2u; i++) {
+        uint32_t t = 1000u + i * (SF_DOSE_MS + SF_DOSE_DWELL_MS);
+        if (!sf_dose_guard_update(&g, 5.50f, true, true, false, &a, &b, t)) {
+            break;
+        }
+        sf_dose_guard_note_dose(&g, true);
+    }
+    CHECK(sf_dose_guard_locked(&g),
+          "dosing with no pH response must eventually lock out");
+    CHECK(g.reason == SF_DOSE_LOCK_UNRESPONSIVE, "named %s",
+          sf_dose_lock_name(g.reason));
+
+    /* A working reagent line is never locked out, however long it runs. */
+    sf_dose_guard_init(&g);
+    {
+        float ph = 7.00f;
+        for (i = 0u; i < SF_DOSE_MAX_UNRESPONSIVE * 4u; i++) {
+            uint32_t t = 1000u + i * (SF_DOSE_MS + SF_DOSE_DWELL_MS);
+            CHECK(sf_dose_guard_update(&g, ph, true, true, false, &a, &b, t),
+                  "a responding line must not lock out (dose %u, pH %.2f)",
+                  (unsigned)i, (double)ph);
+            if (sf_dose_guard_locked(&g)) {
+                break;
+            }
+            sf_dose_guard_note_dose(&g, true);
+            ph -= 0.06f;   /* acid working, just over the response threshold */
+        }
+    }
+    CHECK(!sf_dose_guard_locked(&g), "a responding line is never locked out");
+
+    /* Budget: even a responding line cannot dose without end. */
+    sf_dose_guard_init(&g);
+    {
+        /* One direction throughout, but with the pH responding every time, so
+         * the unresponsive counter keeps resetting and ONLY the budget can
+         * stop it. Flipping direction instead would halve the per-direction
+         * count and never reach the budget -- which is correct behaviour, since
+         * a line that works in both directions is not running away. */
+        float ph = 12.0f;
+        for (i = 0u; i < SF_DOSE_BUDGET + 5u; i++) {
+            if (!sf_dose_guard_update(&g, ph, true, true, false, &a, &b,
+                                      1000u + i * 1000u)) {
+                break;
+            }
+            sf_dose_guard_note_dose(&g, true);
+            ph -= 0.10f;   /* responding, so only the budget is in play */
+        }
+    }
+    CHECK(sf_dose_guard_locked(&g), "the cumulative budget must bite");
+    CHECK(g.reason == SF_DOSE_LOCK_BUDGET, "named %s",
+          sf_dose_lock_name(g.reason));
+
+    /* Declined requests must not spend budget: note_dose is only called on a
+     * delivered dose, so a request during the dwell costs nothing. */
+    sf_dose_guard_init(&g);
+    for (i = 0u; i < 500u; i++) {
+        (void)sf_dose_guard_update(&g, 5.5f, true, true, false, &a, &b,
+                                   1000u + i * 10u);
+    }
+    CHECK(!sf_dose_guard_locked(&g),
+          "requests the doser declines must not spend budget or patience");
+    CHECK(g.acid_doses == 0u, "no doses were delivered");
+
+    /* Every lock name is reachable and distinct. */
+    CHECK(strcmp(sf_dose_lock_name(SF_DOSE_OK), "OK") == 0, "OK");
+    CHECK(strcmp(sf_dose_lock_name(SF_DOSE_LOCK_BUDGET),
+                 sf_dose_lock_name(SF_DOSE_LOCK_UNRESPONSIVE)) != 0,
+          "distinct names");
+    CHECK(strlen(sf_dose_lock_name(SF_DOSE_LOCK_BOTH_WANTED)) > 0, "BOTH");
+    CHECK(strlen(sf_dose_lock_name((sf_dose_lock_t)99)) > 0, "unknown");
+}
+
+/* -------------------------------------------------------------------- */
+static void test_dose_guard_survives_a_millis_wrap(void)
+{
+    /* Same posture as the rest of this file: unsigned subtraction, exercised
+     * across the 32-bit rollover rather than assumed correct. */
+    sf_dose_guard_t g;
+    bool a, b;
+    uint32_t t, start = 0xFFFFFF00u;
+    unsigned permitted = 0u;
+
+    sf_dose_guard_init(&g);
+    for (t = start; t != start + 2000u; t += 100u) {
+        if (sf_dose_guard_update(&g, 5.5f, true, false, false, &a, &b, t)) {
+            permitted++;
+        }
+    }
+    CHECK(permitted > 0u, "the guard keeps working across a millis() wrap");
+    CHECK(!sf_dose_guard_locked(&g),
+          "and a wrap is not itself a fault (reason %s)",
+          sf_dose_lock_name(g.reason));
+}
+
+/* -------------------------------------------------------------------- */
+static void test_led_frequency_needs_a_fast_enough_loop(void)
+{
+    /* The pulser toggles at most once per call and a cycle is two toggles, so
+     * the loop must come round twice per cycle. Nothing modelled this, which is
+     * how a 750 ms blocking temperature conversion in the same loop reduced a
+     * configured 25 Hz to about 0.67 Hz with no test noticing. */
+    const uint32_t blocking_loop_us = 750000u;  /* the 12-bit conversion */
+    const uint32_t fast_loop_us = 2000u;        /* a loop that does not block */
+
+    CHECK(sf_led_max_loop_period_us(25.0f) == 20000u,
+          "25 Hz needs the loop round every 20 ms, got %u",
+          (unsigned)sf_led_max_loop_period_us(25.0f));
+
+    CHECK(!sf_led_frequency_deliverable(25.0f, blocking_loop_us),
+          "25 Hz is NOT deliverable from a loop that blocks for 750 ms");
+    CHECK(CLOSE(sf_led_delivered_hz(25.0f, blocking_loop_us), 0.667, 0.01),
+          "such a loop delivers %.3f Hz, not 25",
+          (double)sf_led_delivered_hz(25.0f, blocking_loop_us));
+
+    CHECK(sf_led_frequency_deliverable(25.0f, fast_loop_us),
+          "25 Hz is deliverable once the conversion stops blocking");
+    CHECK(CLOSE(sf_led_delivered_hz(25.0f, fast_loop_us), 25.0, 0.001),
+          "and then it is actually 25 Hz");
+
+    /* The whole configured range, against both loops. */
+    {
+        const float hz[] = {1.0f, 5.0f, 25.0f, 50.0f, 100.0f};
+        size_t i;
+        for (i = 0; i < sizeof(hz) / sizeof(hz[0]); i++) {
+            CHECK(sf_led_frequency_deliverable(hz[i], fast_loop_us),
+                  "%.0f Hz must be deliverable from a 2 ms loop", (double)hz[i]);
+            CHECK(sf_led_delivered_hz(hz[i], blocking_loop_us) < 1.0f,
+                  "%.0f Hz collapses below 1 Hz on a blocking loop", (double)hz[i]);
+        }
+    }
+
+    CHECK(!sf_led_frequency_deliverable(0.0f, fast_loop_us),
+          "0 Hz is not a frequency to deliver");
+    CHECK(!sf_led_frequency_deliverable(NAN, fast_loop_us), "nor is NaN");
+    CHECK(!sf_led_frequency_deliverable(SF_LED_MAX_HZ + 1.0f, fast_loop_us),
+          "nor is one above the configured maximum");
+    CHECK(sf_led_delivered_hz(25.0f, 0u) == 0.0f, "a zero loop period delivers nothing");
+    CHECK(sf_led_delivered_hz(0.0f, fast_loop_us) == 0.0f, "nor does 0 Hz");
+}
+
+
+/* -------------------------------------------------------------------- */
+static void test_remaining_error_paths(void)
+{
+    /* The last branches gcov reported as never taken. Each is a real path, not
+     * coverage for its own sake: a non-inverting probe board, the budget
+     * window rolling over, and the base-side of every acid-side check. */
+    sf_ph_calibration_t cal;
+    sf_dose_guard_t g;
+    bool a, b;
+    uint32_t i;
+
+    /* The upper frequency clamp. */
+    CHECK(sf_led_half_period_us(SF_LED_MAX_HZ + 500.0f)
+              == sf_led_half_period_us(SF_LED_MAX_HZ),
+          "a frequency above the maximum clamps to it");
+    CHECK(sf_led_actual_hz(0u) == 0.0f, "a zero half period is no frequency");
+
+    /* Two buffers at the same counts is not a calibration: the slope would be
+     * a division by zero. */
+    sf_ph_calibration_clear(&cal);
+    cal.counts_low = 2300;
+    cal.have_low = true;
+    cal.counts_high = 2300;
+    cal.have_high = true;
+    CHECK(!sf_ph_calibration_is_valid(&cal),
+          "two buffers reading the same counts must not calibrate");
+    CHECK(sf_ph_counts_per_unit(&cal) == 0.0f, "and the slope is refused");
+    CHECK(!sf_ph_counts_plausible(&cal, 2300),
+          "nothing is plausible on an invalid calibration");
+
+    /* A NON-INVERTING board: counts rise with pH, so counts_low < counts_high.
+     * The span arithmetic has to cope with either sign. */
+    sf_ph_calibration_clear(&cal);
+    cal.counts_low = 1200;      /* pH 4.01 */
+    cal.have_low = true;
+    cal.counts_high = 1700;     /* pH 6.86 */
+    cal.have_high = true;
+    CHECK(sf_ph_calibration_is_valid(&cal), "a non-inverting board calibrates");
+    CHECK(sf_ph_counts_per_unit(&cal) > 0.0f, "with a positive slope");
+    CHECK(sf_ph_counts_plausible(&cal, 1450), "mid-span is plausible");
+    CHECK(!sf_ph_counts_plausible(&cal, 0), "and a rail is still a rail");
+    CHECK(!sf_ph_counts_plausible(&cal, 4095), "at either end");
+
+    /* The budget window rolls over, and an hour later the allowance is back. */
+    sf_dose_guard_init(&g);
+    {
+        /* pH must respond, or the unresponsive lock trips at
+         * SF_DOSE_MAX_UNRESPONSIVE and the budget is never reached -- which is
+         * the correct precedence, and exactly what caught this test out. */
+        float ph = 12.0f;
+        for (i = 0u; i < SF_DOSE_BUDGET; i++) {
+            (void)sf_dose_guard_update(&g, ph, true, true, false, &a, &b, 1000u);
+            sf_dose_guard_note_dose(&g, true);
+            ph -= 0.10f;
+        }
+        CHECK(g.acid_doses == SF_DOSE_BUDGET, "the window is spent (%lu doses)",
+              (unsigned long)g.acid_doses);
+        CHECK(!sf_dose_guard_locked(&g),
+              "spending the budget is not itself a lockout (%s)",
+              sf_dose_lock_name(g.reason));
+        CHECK(sf_dose_guard_update(&g, ph, true, true, false, &a, &b,
+                                   1000u + SF_DOSE_BUDGET_WINDOW_MS + 1u),
+              "an hour later the budget window has rolled over");
+        CHECK(g.acid_doses == 0u, "and the count restarted");
+    }
+
+    /* The base side of the budget, which the acid tests never reach. */
+    sf_dose_guard_init(&g);
+    {
+        float ph = 2.0f;
+        for (i = 0u; i < SF_DOSE_BUDGET + 5u; i++) {
+            if (!sf_dose_guard_update(&g, ph, true, false, true, &a, &b,
+                                      1000u + i * 1000u)) {
+                break;
+            }
+            CHECK(b && !a, "base requests pass through as base");
+            sf_dose_guard_note_dose(&g, false);
+            ph += 0.10f;   /* base working, so only the budget is in play */
+        }
+    }
+    CHECK(sf_dose_guard_locked(&g), "the base budget bites too");
+    CHECK(g.reason == SF_DOSE_LOCK_BUDGET, "named %s",
+          sf_dose_lock_name(g.reason));
+    CHECK(g.base_doses >= SF_DOSE_BUDGET, "and it counted base doses");
+
+    /* An untrustworthy reading with nothing requested is not a fault: the
+     * probe can fail while the culture happens to be at setpoint. */
+    sf_dose_guard_init(&g);
+    CHECK(!sf_dose_guard_update(&g, 0.0f, false, false, false, &a, &b, 0u),
+          "an untrustworthy reading never permits dosing");
+    CHECK(!sf_dose_guard_locked(&g),
+          "but a bad probe with nothing requested is not itself a lockout");
+
+    CHECK(strcmp(sf_dose_lock_name(SF_DOSE_LOCK_UNTRUSTWORTHY),
+                 "UNTRUSTWORTHY_READING") == 0, "the untrustworthy name");
+}
+
 /* -------------------------------------------------------------------- */
 int main(void)
 {
@@ -355,6 +813,13 @@ int main(void)
     test_relay_is_time_proportioned();
     test_overtemperature_cutoff_is_independent_of_the_pid();
     test_doser_waits_for_mixing();
+    test_fault_codes_say_which_fault_it_was();
+    test_interlock_error_branches();
+    test_ph_counts_plausibility();
+    test_dose_guard_latches();
+    test_dose_guard_survives_a_millis_wrap();
+    test_led_frequency_needs_a_fast_enough_loop();
+    test_remaining_error_paths();
 
     printf("\n%d checks, %d failures\n", checks, failures);
     if (failures == 0) {

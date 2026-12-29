@@ -1,7 +1,7 @@
 /*
   Symbiotic Factory - Module II (WATER)
   Hardware: Parametric Helical Cyclonic Stator
-  License: CERN-OHL-S
+  License: MIT
   
   Description:
   This static baffle sits inside the vertical algal photobioreactor tubes. 

@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — Digital Twin regression tests
 =================================================
-License: GNU GPLv3
+License: MIT
 
 These tests pin the behaviour fixed in the "make the twin honest" change:
 

@@ -2,7 +2,7 @@
 Symbiotic Factory — Chlorella vulgaris productivity correlation
 =================================================================
 Module: 05_WETWARE_Simulations / chlorella_flux.py
-License: GNU GPLv3
+License: MIT
 
 A hand-fitted algebraic model of Chlorella productivity against light/dark
 cycling frequency and dissolved CO2.

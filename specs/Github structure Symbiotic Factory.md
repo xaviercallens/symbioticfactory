@@ -1,3 +1,16 @@
+> ## ⚠️ HISTORICAL SCAFFOLD — superseded by the files it describes
+>
+> This document is the original blueprint used to lay the repository out. The files it quotes have since
+> been edited in place, so **where this document and a real file disagree, the real file wins.**
+>
+> One disagreement matters for safety. The `SAFETY.md`, `README.md` and `CONTRIBUTING.md` blocks quoted
+> below predate the withdrawal of the carbon-monoxide build. [SAFETY.md](../SAFETY.md) §2 now reads
+> **BUILD WITHDRAWN — do not build or operate it**, and withdraws the instruction to rely on a domestic
+> alarm as a control ("**necessary and not sufficient**"). The blocks below have been brought into line,
+> but read [SAFETY.md](../SAFETY.md) itself, not this scaffold.
+
+---
+
 This structure is designed following the best practices of Open-Source Hardware (OSHW) and Software engineering. It separates the project into **Hardware (CAD/BOMs)**, **Software (IoT/AI)**, and **Wetware (Biology/Chemistry)**, allowing a decentralized global network of hackers, scientists, and engineers to collaborate seamlessly.
 
 
@@ -18,7 +31,7 @@ symbioticfactory/
 │
 ├── README.md                      # The Master Blueprint (Copy & paste from below)
 ├── SAFETY.md                      # CRITICAL: High-pressure (HTL) & Bio-safety guidelines
-├── LICENSE                        # CERN-OHL-S (Hardware) & GNU GPLv3 (Software)
+├── LICENSE                        # MIT (whole repository)
 │
 ├── ☀️ 01_SUN_Desalination/        # Module 1: Plasmonic Solar Evaporator
 │   ├── hardware/                  # CAD (.STEP, .STL) for floating acrylic housings & gutters
@@ -56,8 +69,7 @@ symbioticfactory/
 # 🌍 The Symbiotic Factory (OS-WEFC-v1.0)
 **The Open-Source Hardware, Software, and Wetware Blueprint for Planetary Regeneration.**
 
-[![License: CERN-OHL-S](https://img.shields.io/badge/License-CERN--OHL--S-blue.svg)](https://cern.ch/cern-ohl)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/CONTRIBUTING.md)
 [![Scale](https://img.shields.io/badge/Scale-Garage_to_Planet-orange.svg)]()
 
@@ -103,7 +115,7 @@ To boot up the factory at a local node, execute this sequence:
 ## ⚠️ Critical Safety Warnings
 **READ [SAFETY.md](./SAFETY.md) BEFORE ASSEMBLY.**
 * **High Pressure (HTL):** Subcritical water operates at up to $250\text{ bar}$. Use strictly certified stainless steel pressure vessels with mechanical pressure relief valves (PRVs) and burst disks. **Failure to do so will result in a lethal BLEVE explosion.**
-* **Toxic Gas (Fermentation):** The $Ag/WO_3$ reactor generates Carbon Monoxide (CO). Ensure rigorous seals, use a residential CO detector, and operate in a well-ventilated space.
+* **Carbon Monoxide (CO) — BUILD WITHDRAWN:** the $Ag/WO_3$ step reduces $CO_2$ to carbon monoxide, which here is the **intermediate, not a by-product**. [SAFETY.md](../SAFETY.md) §2 withdraws the home-build assembly protocol: **do not build or operate it.** A domestic alarm is **necessary and not sufficient** and is not a control for a process whose purpose is to generate the gas continuously.
 
 ```
 
@@ -132,7 +144,7 @@ We are decentralizing gigaton-scale carbon removal. We need a planetary coalitio
 
 ### 🧬 [Chemists / Bio-Hackers]
 * **Current Bounties:**
-  * Improve the open-source synthesis protocol for the $Ag/WO_3$ alginate mesh. We need to increase the solar-to-CO conversion efficiency using off-the-shelf, garage-accessible chemicals.
+  * ~~Improve the open-source synthesis protocol for the $Ag/WO_3$ alginate mesh. We need to increase the solar-to-CO conversion efficiency using off-the-shelf, garage-accessible chemicals.~~ **Withdrawn** — see [SAFETY.md](../SAFETY.md) §2. Replaced by the three CO-free experiments in `Z_Scheme_Photocatalyst_Synthesis.md` §5.
   * Establish a P2P mailing network for sharing high-lipid halotolerant microalgae and extreme gas-fermenting bacterial strains.
 * **Rules:** Always include Safety Data Sheets (SDS) and safe disposal protocols for chemical waste.
 
@@ -154,9 +166,10 @@ The Symbiotic Factory harnesses extreme physical and chemical reactions. **The a
 * **The Protocol:** DO NOT use standard PVC, iron, or generic plumbing pipes. Use ONLY certified Grade 316L Stainless Steel or Inconel sample cylinders (e.g., Swagelok/Parker). 
 * **Mandatory Hardware:** You MUST install a mechanical Burst Disk and a Pressure Relief Valve (PRV) rated appropriately. NEVER fill the reactor past 60% capacity with wet algae to allow for thermal expansion.
 
-### 2. FIRE Module: Carbon Monoxide (CO) Generation
-* **The Danger:** The $Ag/WO_3$ photocatalytic reaction reduces $CO_2$ to Carbon Monoxide (CO). CO is an odorless, colorless, highly toxic gas.
-* **The Protocol:** All fermentation hacking must be done outdoors or in a highly ventilated area. You MUST have an active residential CO detector placed directly next to the bioreactor. Check all silicone tubing for leaks using soapy water prior to operation.
+### 2. FIRE Module: Carbon Monoxide (CO) Generation — **BUILD WITHDRAWN**
+* **The Danger:** The $Ag/WO_3$ photocatalytic reaction reduces $CO_2$ to Carbon Monoxide (CO). CO is odorless, colorless, tasteless, causes no warning irritation, and kills at 400-800 ppm in a few hours. In this process it is the **intermediate, not a by-product**.
+* **The Protocol:** **Do not build or operate it.** The home-build assembly protocol is withdrawn — see `Z_Scheme_Photocatalyst_Synthesis.md` §1 for the reasoning and §5 for three experiments that keep the idea without making CO.
+* **On the previous instruction:** this section used to require an active residential CO detector next to the bioreactor. That instruction is withdrawn: a detector is **necessary and not sufficient**. The live wording is in [SAFETY.md](../SAFETY.md) §2; this scaffold is not the source.
 
 ### 3. Biological Safety & Wetware
 * **The Danger:** Contamination of bacterial cultures (*Clostridium*) or toxic algal blooms.

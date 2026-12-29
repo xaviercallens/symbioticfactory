@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — growth-rate bound tests
 ===========================================
-License: GNU GPLv3
+License: MIT
 
 Pins the correction to the Chlorella growth model:
 

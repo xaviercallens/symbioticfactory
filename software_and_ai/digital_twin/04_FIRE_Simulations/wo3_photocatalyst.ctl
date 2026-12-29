@@ -2,7 +2,7 @@
 ; Symbiotic Factory — MIT MEEP: Ag/WO3 Z-Scheme Photocatalyst Simulation
 ; ============================================================================
 ; Module: 04_FIRE_Simulations / wo3_photocatalyst.ctl
-; License: GNU GPLv3
+; License: MIT
 ;
 ; FDTD simulation of the Z-scheme heterojunction between Silver (Ag)
 ; nanoparticles and Tungsten Trioxide (WO3) semiconductor. Models the

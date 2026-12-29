@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — kLa correlation tests
 =========================================
-License: GNU GPLv3
+License: MIT
 
 Pins the CO2 mass-transfer correlation:
 

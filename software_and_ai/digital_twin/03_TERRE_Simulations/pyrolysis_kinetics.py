@@ -2,7 +2,7 @@
 Symbiotic Factory Digital Twin — Pyrolysis correlations
 ============================================================
 Module: 03_TERRE_Simulations / pyrolysis_kinetics.py
-License: GNU GPLv3
+License: MIT
 
 NOT CANTERA. Every function below is a hand-fitted algebraic correlation in
 temperature: there is no reaction mechanism, no species conservation and no

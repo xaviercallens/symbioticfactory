@@ -1,0 +1,33 @@
+# Dependency updates for the Symbiotic Factory.
+#
+# Only ecosystems that are actually present in this repository are declared.
+# There is no package.json here, so no npm entry. software_and_ai/esp32_firmware
+# uses PlatformIO (platformio.ini), which Dependabot does not support — those
+# library pins are updated by hand.
+version: 2
+updates:
+  # --- Python ---------------------------------------------------------------
+  - package-ecosystem: "pip"
+    directory: "/software_and_ai/digital_twin"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(twin)"
+
+  - package-ecosystem: "pip"
+    directory: "/software_and_ai/ai_predictive_models"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(models)"
+
+  # --- GitHub Actions -------------------------------------------------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(ci)"

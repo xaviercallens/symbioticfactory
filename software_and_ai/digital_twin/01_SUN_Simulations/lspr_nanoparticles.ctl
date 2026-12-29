@@ -2,7 +2,7 @@
 ; Symbiotic Factory — MIT MEEP LSPR Nanoparticle Simulation
 ; ============================================================================
 ; Module: 01_SUN_Simulations / lspr_nanoparticles.ctl
-; License: GNU GPLv3
+; License: MIT
 ;
 ; FDTD simulation of Localized Surface Plasmon Resonance (LSPR) in Silver (Ag)
 ; nanoparticles embedded in the PAC biochar matrix. Sweeps nanoparticle diameter

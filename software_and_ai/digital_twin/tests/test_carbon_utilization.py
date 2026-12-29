@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — carbon utilization and kLa wiring tests
 ===========================================================
-License: GNU GPLv3
+License: MIT
 
 Pins two corrections to the cycloreactor block:
 

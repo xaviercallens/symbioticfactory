@@ -9,7 +9,7 @@ They are formatted as technical Markdown (`.md`) files. You can copy and paste t
 ```markdown
 # ☀️ MECHANICAL PLAN: Module I - SUN
 **Designation:** Plasmonic Interfacial Solar Steam Generator (ISSG)  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## 1. System Objective
 To passively desalinate seawater, toxic brine, or wastewater using zero electricity. The system utilizes Localized Surface Plasmon Resonance (LSPR) and capillary nanoconfinement to break the theoretical limits of 1-Sun solar evaporation, delivering ultra-pure $H_2O$ to the WATER module.
@@ -58,7 +58,7 @@ The SUN module requires no moving parts, relying entirely on capillary action, p
 ```markdown
 # 💧 MECHANICAL PLAN: Module II - WATER
 **Designation:** Nano-Bubbling Algal Cycloreactor  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## 1. System Objective
 To achieve hyper-productive $CO_2$ absorption and algal biomass generation. The mechanics maximize gas-liquid mass transfer (via Laplace-pressured nano-bubbles) and bypass photoinhibition via a hydrodynamically induced "flashing-light" effect.
@@ -102,7 +102,7 @@ To achieve hyper-productive $CO_2$ absorption and algal biomass generation. The 
 ```markdown
 # 🌍 MECHANICAL PLAN: Module III - TERRE
 **Designation:** TLUD (Top-Lit Updraft) Double-Barrel Gasifier  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## 1. System Objective
 Thermochemical stabilization of waste biomass into Polycyclic Aromatic Carbon (PAC) via slow, anaerobic pyrolysis. Produces a permanent ($>1000$ yr) soil amendment and the carbon matrix for Module SUN.
@@ -149,7 +149,7 @@ Thermochemical stabilization of waste biomass into Polycyclic Aromatic Carbon (P
 ```markdown
 # 🔥 MECHANICAL PLAN: Module IV - FIRE
 **Designation:** Subcritical HTL Autoclave & Z-Scheme Fermenter  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 > ⚠️ **CRITICAL SAFETY WARNING:** THIS MODULE OPERATES AT EXTREME PRESSURES ($10-25 \text{ MPa}$ / $150-350 \text{ PSI}$). MECHANICAL FAILURE WILL RESULT IN A LETHAL BLEVE EXPLOSION. USE ONLY CERTIFIED COMPONENTS.
 

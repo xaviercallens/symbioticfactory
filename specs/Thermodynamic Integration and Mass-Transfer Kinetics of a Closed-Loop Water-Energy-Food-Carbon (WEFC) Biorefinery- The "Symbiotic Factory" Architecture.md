@@ -99,6 +99,7 @@ Empirical data confirms an HHV of , chemically comparable to heavy petroleum.
 ### 4.3 Formal Proof: Photocatalytic Reduction & Wood-Ljungdahl Stoichiometry
 
 Uncaptured  is valorized via a hybrid inorganic-biological pathway. A Z-scheme  photocatalyst absorbs photons (), generating electron-hole pairs. Ag nanoparticles act as electron sinks, driving the selective reduction of  to Carbon Monoxide (CO):
+> ⚠️ **The home build of this CO step is withdrawn.** See [SAFETY.md](../SAFETY.md) §2: *"Do not build or operate it."* The chemistry is described here for the record and for the digital twin; the build is not offered.
 
 
 This CO is sparged into a continuously stirred-tank bioreactor (CSTR) containing acetogenic/butanoligenic extremophiles (e.g., *Clostridium autoethanogenum*). Operating at precise thermodynamic limits, the microbes utilize the Wood-Ljungdahl pathway:
@@ -161,4 +162,4 @@ The theoretical and physical frameworks presented in this thesis confirm that th
 
 ---
 
-*Declaration of Competing Interest: The author declares no competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. System architecture is released under open-source hardware licenses (CERN-OHL-S) to accelerate planetary deployment.*
+*Declaration of Competing Interest: The author declares no competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. System architecture is released under the MIT licence (see `LICENSE`) to accelerate planetary deployment.*

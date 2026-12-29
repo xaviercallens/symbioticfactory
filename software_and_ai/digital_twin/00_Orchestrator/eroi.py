@@ -2,7 +2,7 @@
 Symbiotic Factory — One definition of systemic EROI
 ===================================================
 Module: 00_Orchestrator / eroi.py
-License: GNU GPLv3
+License: MIT
 
 The two system models used to define EROI incompatibly:
 
@@ -36,13 +36,22 @@ It was 104x until the MDO's parasitic load was derived. Until then:
 
 the same 200 W the flowsheet carried, corrected in WATERCycloreactor only.
 The MDO's lighting load is now derived from biomass_rate, and it reports
-807 kW. ``MDO_PARASITIC_IS_STILL_ASSERTED`` is now False; the pump's 150 W is
+81.6 kW. ``MDO_PARASITIC_IS_STILL_ASSERTED`` is now False; the pump's 150 W is
 still declared, because pumping is not set by the photon budget.
 
-The MDO's optimum still sits on two of its three bounds (htl_temp and
-pyrolysis_temp, both upper), which the MDO flags in its own output as not
-readable as a design. Correcting the load moved WHICH bounds bind; it did not
-make the optimizer trustworthy.
+A SECOND correction has since landed in the MDO: its kLa came from an asserted
+0.05 /s, a figure kla_correlation.py exists to remove and refuses under either
+reading of the unit. At that kLa the CO2 transfer capacity sat above the
+injected flow, so transfer never bound and the MDO's factory was about 9.9x too
+large -- biomass 47.66 kg/hr where it is now 4.82. The EROI barely moved
+(0.0372 to 0.0370), because every exported stream and the lighting load scale
+together. That is the lesson: an error of one order of magnitude in the SCALE
+of this factory is invisible in its EROI.
+
+The MDO's optimum now sits on ALL THREE of its bounds, which the MDO flags in
+its own output as not readable as a design. Correcting the load moved WHICH
+bounds bind; correcting kLa added the third. Neither made the optimizer
+trustworthy.
 
 WHAT CHANGED WHEN THE CO STREAM WAS SIZED
 -----------------------------------------
@@ -118,7 +127,7 @@ GATED_EROI_SOURCE = 'FLOWSHEET_DESIGN_POINT'
 #:     python 00_Orchestrator/idaes_master_flowsheet.py
 #:     python 00_Orchestrator/factory_mdo_model.py   (needs openmdao)
 MEASURED_FLOWSHEET_EROI = 0.0328
-MEASURED_MDO_EROI = 0.0372
+MEASURED_MDO_EROI = 0.0370
 
 #: FALSE since factory_mdo_model.py began deriving its lighting load from
 #: biomass_rate. It declared 50 W of LEDs where the photon budget needs about
@@ -131,19 +140,28 @@ MDO_PARASITIC_IS_STILL_ASSERTED = False
 #: size of the correction stays legible after the fact.
 MDO_ASSERTED_PARASITIC_W = 200.0
 FLOWSHEET_DERIVED_PARASITIC_W = 713531.5
-MDO_DERIVED_LIGHTING_W = 806801.1
+#: 806801.1 until the MDO's kLa came from kla_correlation.py instead of an
+#: asserted 0.05 /s. That kLa put the CO2 transfer capacity ABOVE the injected
+#: flow, so mass transfer never bound and the MDO's whole factory -- biomass,
+#: photon budget, bio-crude, char -- was about 9.9x too large. The two models
+#: now agree about kLa as well as about the definition of EROI.
+MDO_DERIVED_LIGHTING_W = 81608.6
 
 #: Setpoints at which each figure is obtained. The second reason they differ.
 FLOWSHEET_SETPOINTS = {'htl_temp_C': 300.0, 'pyrolysis_temp_C': 500.0,
                        'led_frequency_Hz': 25.0}
 MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 350.0, 'pyrolysis_temp_C': 600.0,
-                         'led_frequency_Hz': 25.0}
+                         'led_frequency_Hz': 100.0}
 
 #: Design variables the MDO leaves pinned against a bound at its optimum.
-#: Two of three, which is why that optimum is not a design. Still two after
-#: the parasitic load was derived -- htl_temp moved from its LOWER bound to
-#: its UPPER one, which changes the recommendation without making it readable.
-MDO_BOUNDARY_VARIABLES = ('htl_temp', 'pyrolysis_temp')
+#: It was two of three; it is now THREE of three. Correcting kLa made the
+#: optimizer LESS readable, not more: with CO2 transfer binding, every
+#: exported stream and the lighting load scale together, so the objective is
+#: flat in scale and the only thing led_frequency buys at its upper bound is
+#: dilution of the one load that does not scale -- the asserted 150 W pump.
+#: Measured: with pump_power set to 0 W the EROI is identical at 5, 25, 50 and
+#: 100 Hz, to twelve digits.
+MDO_BOUNDARY_VARIABLES = ('led_frequency', 'htl_temp', 'pyrolysis_temp')
 
 
 @dataclass

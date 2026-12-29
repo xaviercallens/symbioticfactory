@@ -1,7 +1,7 @@
 /*
   Symbiotic Factory - Module II (WATER)
   Hardware: Parametric Venturi Nano-Bubbler
-  License: CERN-OHL-S
+  License: MIT
   
   Description:
   This nozzle utilizes continuity and Bernoulli principles to drop fluid pressure 
