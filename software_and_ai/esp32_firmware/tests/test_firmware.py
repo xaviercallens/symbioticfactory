@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — firmware tests
 ==================================
-License: GNU GPLv3
+License: MIT
 
 Two things happen here:
 

@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — electricity and carbon balance tests
 ========================================================
-License: GNU GPLv3
+License: MIT
 
 Pins the LED photobioreactor's energy and carbon module:
 

@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — which systemic EROI the gate uses
 =====================================================
-License: GNU GPLv3
+License: MIT
 
 The twin reports two systemic EROIs and nothing in the code said which one the
 design gate is computed from, or why the other exists. These tests pin the

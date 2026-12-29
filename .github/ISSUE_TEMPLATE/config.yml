@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: ⚠️ Safety or security problem (private)
+    url: https://github.com/xaviercallens/symbioticfactory/security/advisories/new
+    about: A build instruction, firmware fault or procedure that could injure someone who followed it. Report it privately — see SECURITY.md.
+  - name: 📖 Read SAFETY.md first
+    url: https://github.com/xaviercallens/symbioticfactory/blob/main/SAFETY.md
+    about: High pressure, caustic chemicals, toxic gas. One protocol (the carbon-monoxide step) is withdrawn and must not be built.

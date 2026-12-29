@@ -2,7 +2,7 @@
 // Symbiotic Factory — OpenModelica Transient Dynamics Controller
 // ============================================================================
 // Module: 00_Orchestrator / transient_control.mo
-// License: GNU GPLv3
+// License: MIT
 //
 // Simulates the dynamic transient response of the Symbiotic Factory to
 // real-world disturbances: cloud cover, algal density spikes, HTL pressure

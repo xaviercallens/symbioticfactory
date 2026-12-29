@@ -2,7 +2,7 @@
 Symbiotic Factory — Static dielectric constant of liquid water
 =============================================================
 Module: 04_FIRE_Simulations / water_dielectric.py
-License: GNU GPLv3
+License: MIT
 
 The static relative permittivity (dielectric constant) of liquid water as a
 function of temperature AND pressure, which is the whole thermodynamic basis

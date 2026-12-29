@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — validation dataset tests
 ============================================
-License: GNU GPLv3
+License: MIT
 
 The dataset file is the contract: it lists the points this twin is waiting
 for, it is empty until they are measured, and every correlation that depends

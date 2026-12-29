@@ -2,7 +2,7 @@
 Symbiotic Factory — Master Flowsheet (plain Python)
 ======================================================
 Module: 00_Orchestrator / idaes_master_flowsheet.py
-License: GNU GPLv3
+License: MIT
 
 Mass & energy balance for the WEFC loop.
 

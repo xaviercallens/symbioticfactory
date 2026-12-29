@@ -1,6 +1,6 @@
 /*
  * test_control_logic.c — host-compiled tests for the firmware's decisions.
- * License: GNU GPLv3
+ * License: MIT
  *
  * No hardware, no Arduino core, no PlatformIO: just the header under test.
  *

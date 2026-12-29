@@ -162,4 +162,4 @@ The theoretical and physical frameworks presented in this thesis confirm that th
 
 ---
 
-*Declaration of Competing Interest: The author declares no competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. System architecture is released under open-source hardware licenses (CERN-OHL-S) to accelerate planetary deployment.*
+*Declaration of Competing Interest: The author declares no competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. System architecture is released under the MIT licence (see `LICENSE`) to accelerate planetary deployment.*

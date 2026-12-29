@@ -2,7 +2,7 @@
 Symbiotic Factory — Electricity and carbon balance of the LED photobioreactor
 =============================================================================
 Module: 00_Orchestrator / energy_carbon.py
-License: GNU GPLv3
+License: MIT
 
 Answers one question the rest of the twin never asked: does the LED-lit
 cycloreactor fix more CO2 than the electricity it burns emits?

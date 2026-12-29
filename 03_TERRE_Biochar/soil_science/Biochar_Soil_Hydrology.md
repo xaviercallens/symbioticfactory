@@ -1,7 +1,7 @@
 # 🌱 Soil Science: Biochar-Amended Pedological Hydrology
 
 **Module III (TERRE) — Soil Science Data & Protocols**  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 ## Overview
 

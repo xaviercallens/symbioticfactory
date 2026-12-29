@@ -2,7 +2,7 @@
 Symbiotic Factory — One definition of systemic EROI
 ===================================================
 Module: 00_Orchestrator / eroi.py
-License: GNU GPLv3
+License: MIT
 
 The two system models used to define EROI incompatibly:
 

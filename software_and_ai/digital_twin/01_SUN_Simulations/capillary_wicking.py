@@ -2,7 +2,7 @@
 Symbiotic Factory — SUN Module Capillary Wicking Simulation
 ============================================================
 Module: 01_SUN_Simulations / capillary_wicking.py
-License: GNU GPLv3
+License: MIT
 
 Models the porous media transport through the PAC biochar matrix to
 verify that the capillary pumping rate matches the evaporation rate
