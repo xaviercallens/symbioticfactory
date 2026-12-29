@@ -14,7 +14,7 @@ openmdao>=3.27.0          # NASA Glenn - Multidisciplinary Design Optimization
 scipy>=1.11.0
 
 # --- Utilities ---
-numpy>=1.26.0
+numpy>=2.5.5
 matplotlib>=3.8.0
 
 # --- Tests ---
