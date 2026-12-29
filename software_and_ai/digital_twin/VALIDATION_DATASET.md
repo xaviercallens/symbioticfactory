@@ -22,6 +22,8 @@ true and the twin stops disclaiming that correlation — and only that one.
 | 9 | Struvite phosphorus recovery on THIS liquor | % of aqueous P | Mg dosing to pH 9-10, filter, weigh and assay the solid | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
 | 10 | Dilution at which the culture grows in the liquor | fold | Growth-rate series against dilution, to no-growth | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
 | 11 | Sodium and sulphate accumulation per loop cycle | g/L per cycle | Ion chromatography over repeated cycles | *(empty)* | `02_WATER_Simulations/nutrient_recovery.py` |
+| 12 | Char **organic** carbon, Corg, and the molar **H:Corg** | wt% daf, and mol/mol | Acid treatment to drive off carbonates, then ultimate analysis on the residue | *(empty)* | `03_TERRE_Simulations/pyrolysis_kinetics.py` |
+| 13 | Char inorganic (carbonate) carbon | wt% of total C | By difference against total carbon, same run as row 7 | *(empty)* | `00_Orchestrator/energy_carbon.py` |
 
 ## Why each one, and what it settles
 
@@ -105,6 +107,31 @@ Reaching it needs a nitrogen-specific route this design does not have.
 Row 11 is what stops any of it running closed indefinitely: sodium and
 sulphate are not consumed by the culture and accumulate cycle on cycle, so a
 purge is required and the purge carries nutrients out with it.
+
+### Rows 12 and 13: the ratio every framework actually asks for
+
+The twin reports H:C against **total** carbon, because the source paper
+reports ultimate analysis and no carbonate determination. Every permanence
+framework specifies H:C of the **organic** carbon. These are not the same
+number, and the direction of the difference is known without measuring it:
+
+    Corg <= Ctotal   =>   H:Corg >= H:C
+
+so a total-carbon ratio **understates** H:Corg and is therefore optimistic
+about permanence. For a macroalgal char this is not a rounding concern: Ulva
+is a high-ash feedstock, and ash is exactly what carries inorganic carbon.
+How much is unmeasured, so the size of the optimism is unknown.
+
+Until row 12 is filled, `hc_org_ratio()` returns `None` rather than
+the total-carbon figure, and `carbon_currencies()` claims a permanence
+fraction of **0.0**. The 0.5 it used to claim was the lower of two H:Corg
+bands that this char, at H:C 1.012, is above both of — not a conservative
+choice but a band the sample never reaches — and attributed to a framework
+that could not be identified against its primary source.
+
+Filling these rows cannot make the net CO2 gate pass on its own: withdrawing
+the claimed removal moved the net the wrong way, and restoring a defensible
+one would at most move it back.
 
 ## How the twin uses this file
 

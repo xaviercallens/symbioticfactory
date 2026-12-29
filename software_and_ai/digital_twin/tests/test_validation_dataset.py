@@ -55,13 +55,15 @@ def test_the_dataset_exists(dataset_text):
 def test_it_is_still_empty_and_says_so(dataset_text):
     """When this fails because a row was filled, fill in the module too.
 
-    Eleven rows, not six: five cover the nutrient loop, of which the
-    phosphorus partition is the one that decides whether the published 88.6%
-    closure can stand. They were added because measurements were found to be
-    missing, not because any were taken. The file is still empty.
+    Thirteen rows, not six, and all still empty. Five cover the nutrient
+    loop, of which the phosphorus partition decides whether the published
+    88.6% closure can stand. Two cover organic and inorganic carbon, added
+    when it emerged that the twin reports H:C against TOTAL carbon while
+    every permanence framework specifies H:Corg. Every one was added because
+    a measurement was found to be missing, never because one was taken.
     """
     assert "**Status: EMPTY.**" in dataset_text
-    assert dataset_text.count("*(empty)*") == 11
+    assert dataset_text.count("*(empty)*") == 13
 
 
 def test_the_nutrient_rows_name_what_no_measurement_can_rescue(dataset_text):
@@ -73,6 +75,21 @@ def test_the_nutrient_rows_name_what_no_measurement_can_rescue(dataset_text):
     assert "No measurement can rescue the nitrogen claim" in dataset_text
     assert "6.25%" in dataset_text
     assert "95.5%" in dataset_text
+
+
+def test_the_organic_carbon_rows_say_which_way_the_error_runs(dataset_text):
+    """Corg <= Ctotal, so H:Corg >= H:C: the twin's ratio is OPTIMISTIC.
+
+    A reader who got this sign backwards would think the twin was being
+    cautious when it was doing the opposite, so the file states it.
+    """
+    assert "H:Corg >= H:C" in dataset_text
+    assert "understates" in dataset_text
+    assert "optimistic" in dataset_text
+
+
+def test_filling_those_rows_cannot_pass_the_co2_gate_by_itself(dataset_text):
+    assert "cannot make the net CO2 gate pass on its own" in dataset_text
 
 
 #: The five measurement families the twin is waiting for, with the unit each

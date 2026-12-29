@@ -335,12 +335,35 @@ def scenario_table(params=None):
 #: Range in the literature is 0.70-0.85; 0.75 is the middle.
 BIOCHAR_CARBON_FRACTION = 0.75
 
-#: 100-year permanence fraction of biochar carbon. The IPCC 2019 Refinement
-#: tiers this on H:Corg: 0.8 below 0.4, 0.5 between 0.4 and 0.7. This twin
-#: measures O:C, not H:C, and its design point FAILS its own recalcitrance
-#: target (O:C 0.247 against < 0.2, see check_gates.py), so the conservative
-#: tier is the only defensible one here.
-BIOCHAR_PERMANENCE_FRACTION = 0.5
+#: 100-year permanence fraction of biochar carbon.
+#:
+#: This was 0.5, justified in a comment as "the conservative tier" of a pair
+#: of H:Corg bands -- 0.8 below 0.4, 0.5 between 0.4 and 0.7 -- attributed to
+#: the IPCC 2019 Refinement. Two things are wrong with that, and the second
+#: is the serious one.
+#:
+#: First, the attribution is unverified and probably misplaced; see the note
+#: on PERMANENCE_HC_THRESHOLDS in pyrolysis_kinetics.py. Those thresholds
+#: appear to belong to the European Biochar Certificate and the EU Carbon
+#: Removal Certification Framework rather than to the IPCC, whose own default
+#: factors appear to be keyed on pyrolysis temperature. The primary source
+#: could not be reached to settle it.
+#:
+#: Second, and independent of who owns the thresholds: 0.5 is NOT the
+#: conservative choice for this char. The measured algal char is at H:C 1.012
+#: at the 500 C setpoint, which is above BOTH bands. It qualifies for neither.
+#: Taking the lower of two bands a sample does not reach is not conservatism,
+#: it is picking a number off a table the sample is not on.
+#:
+#: So the default is now 0.0: no permanence is claimed. That is not a
+#: measurement either -- it is the absence of one, and the carbon report says
+#: so in those words. A caller who has a defensible figure can still pass it
+#: explicitly to carbon_currencies(); nothing is prevented, only the silent
+#: default is withdrawn.
+BIOCHAR_PERMANENCE_FRACTION = 0.0
+
+#: What it used to be, kept so the size of the change stays legible.
+LEGACY_ASSERTED_PERMANENCE_FRACTION = 0.5
 
 _M_CO2_OVER_C = 44.01 / 12.011
 

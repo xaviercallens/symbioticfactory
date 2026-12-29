@@ -91,6 +91,10 @@ FEEDSTOCKS = ('LIGNOCELLULOSIC', 'ALGAL_RAW', 'ALGAL_HTL_HYDROCHAR')
 #: sulphated polysaccharides that a cyanobacterium does not have. It is the
 #: nearest measured algal char we could source at this temperature, and it is
 #: used as an ANCHOR, never as this feedstock's value.
+#: Temperature the permanence question is asked at, matching the kiln's
+#: design setpoint.
+DESIGN_TEMP_C_FOR_PERMANENCE = 500.0
+
 ALGAL_CHAR_MEASURED = {
     'feedstock': {'oc': 0.825, 'hc': 1.889},
     400.0: {'oc': 0.673, 'hc': 1.143},
@@ -101,11 +105,53 @@ ALGAL_CHAR_MEASURED = {
 #: What the curve below returns at 500 C. Kept so a test can pin the gap.
 LIGNOCELLULOSIC_CURVE_AT_500C = 0.247
 
-#: IPCC 2019 Refinement permanence tiers key on H:Corg, NOT on O:C:
-#: 0.8 of the carbon counted as permanent below H:Corg 0.4, 0.5 between 0.4
-#: and 0.7. This twin computes neither H:C nor ORGANIC carbon, so the gate it
-#: reports is not the quantity the tiers are defined on.
-IPCC_HC_TIERS = {(0.0, 0.4): 0.8, (0.4, 0.7): 0.5}
+#: Permanence thresholds keyed on the molar H:Corg ratio. These were
+#: introduced here attributed to the "IPCC 2019 Refinement", and that
+#: attribution is NOT VERIFIED and is probably WRONG.
+#:
+#: What a follow-up search indicates, and what could not be checked:
+#:   * The IPCC 2019 Refinement Vol 4 Ch 2 Appendix 4 appears to key its
+#:     DEFAULT permanence factors on the pyrolysis highest treatment
+#:     temperature (reported as roughly 0.65 for 350-450 C, 0.80 for
+#:     450-600 C, 0.89 above 600 C), and to mention H/Corg and O/Corg only
+#:     as options for higher-tier, country-specific methods.
+#:   * The 0.4 and 0.7 H:Corg thresholds below appear to belong to the
+#:     European Biochar Certificate and the EU Carbon Removal Certification
+#:     Framework, not to the IPCC.
+#: Neither point could be confirmed against the primary source: the IPCC's
+#: own host returns HTTP 403 to automated fetches, and a government mirror
+#: was not reachable from this environment either. So this module does NOT
+#: substitute the temperature-band figures -- swapping one unverified set of
+#: numbers for another would not be an improvement. It records the doubt and
+#: refuses to return a permanence tier at all.
+#:
+#: The thresholds are kept under a neutral name so the shape of the claim
+#: stays visible and a later reader can check it against whichever framework
+#: turns out to own it.
+PERMANENCE_HC_THRESHOLDS = {(0.0, 0.4): 0.8, (0.4, 0.7): 0.5}
+
+#: Retained spelling of the above. The name asserted a source this module can
+#: no longer stand behind; it is kept only so existing callers keep working.
+IPCC_HC_TIERS = PERMANENCE_HC_THRESHOLDS
+
+#: FALSE while the framework that owns those thresholds is unidentified.
+PERMANENCE_SOURCE_IS_VERIFIED = False
+
+#: The ratio every such framework specifies is H:C of the ORGANIC carbon,
+#: Corg, with carbonates and other inorganic carbon excluded. This module's
+#: `hc` figures are H against TOTAL carbon, because the source paper reports
+#: ultimate analysis and no carbonate determination. The two are not the same
+#: number, and the DIRECTION of the difference is known:
+#:
+#:     Corg <= Ctotal   =>   H:Corg >= H:C
+#:
+#: so a total-carbon ratio UNDERSTATES H:Corg and is therefore OPTIMISTIC
+#: about permanence. For a macroalgal char this is not a rounding concern:
+#: Ulva is a high-ash feedstock and inorganic carbon is exactly what ash
+#: carries. How much is unmeasured here, so the size of the optimism is
+#: unknown -- which is the point, and why ``organic_carbon_is_measured()``
+#: returns False.
+HC_IS_AGAINST_TOTAL_CARBON = True
 
 #: Why no number is returned for this unit's own feedstock.
 UNCHARACTERISED_FEEDSTOCK_REASON = (
@@ -218,15 +264,66 @@ def algal_hc_ratio(T_celsius):
 
 
 def ipcc_permanence_fraction(hc_ratio):
-    """Fraction of char carbon counted as permanent, IPCC 2019 Refinement.
+    """Permanence fraction for a molar H:C ratio -- or None, which is usual.
 
-    Returns None above H:Corg 0.7: the Refinement gives no tier there, and
-    inventing one would be the whole problem this module exists to fix.
+    Returns None in THREE distinct situations, and they are not the same:
+
+      1. The ratio is above every threshold (> 0.7). The char qualifies for
+         no band at all. This is the case for this feedstock: the measured
+         algal char is at H:C 1.012 at 500 C.
+      2. ``PERMANENCE_SOURCE_IS_VERIFIED`` is False, which it currently is.
+         The framework these thresholds belong to has not been identified --
+         see the note on PERMANENCE_HC_THRESHOLDS. A number returned on an
+         unverified basis is worse than no number, because it would be
+         carried into the carbon accounting as though it were sourced.
+      3. The ratio is against total carbon rather than organic carbon, so it
+         is the wrong ratio even where it falls inside a band.
+
+    The name is kept for existing callers. It no longer claims the IPCC.
     """
-    for (low, high), fraction in IPCC_HC_TIERS.items():
+    if not PERMANENCE_SOURCE_IS_VERIFIED:
+        return None
+    for (low, high), fraction in PERMANENCE_HC_THRESHOLDS.items():
         if low <= hc_ratio < high:
             return fraction
     return None
+
+
+def permanence_fraction_is_claimable():
+    """False: no permanence fraction can be defended for this char.
+
+    Three independent reasons, any one of which is sufficient, and all three
+    hold at once. Written as a function rather than a constant so the reasons
+    are evaluated rather than asserted.
+    """
+    return bool(PERMANENCE_SOURCE_IS_VERIFIED
+                and organic_carbon_is_measured()
+                and ipcc_permanence_fraction(
+                    algal_hc_ratio(DESIGN_TEMP_C_FOR_PERMANENCE)) is not None)
+
+
+def organic_carbon_is_measured():
+    """False. Nobody has separated organic from inorganic carbon here.
+
+    The determination is a standard one -- acid treatment to drive off
+    carbonates, then ultimate analysis on the residue -- and it has not been
+    done for this char, nor reported by the source paper for its own.
+    """
+    return False
+
+
+def hc_org_ratio(T_celsius):
+    """H:Corg, which this module CANNOT compute, so it returns None.
+
+    Deliberately not approximated by the total-carbon ratio. Returning
+    ``algal_hc_ratio(T)`` here with a comment would be the same error this
+    module was written to stop: a number of the right shape standing in for
+    one nobody measured. The caller gets None and has to deal with it.
+    """
+    if not organic_carbon_is_measured():
+        return None
+    raise AssertionError(
+        "unreachable while organic_carbon_is_measured() is False")
 
 
 def is_measured_for_this_feedstock():
