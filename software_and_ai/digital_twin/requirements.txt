@@ -5,6 +5,14 @@
 # --- Plant-wide optimization (really used) ---
 openmdao>=3.27.0          # NASA Glenn - Multidisciplinary Design Optimization
 
+# --- Stiff ODE integration (really used) ---
+# twin/integrate.py imports scipy.integrate.solve_ivp. The closed-batch
+# system in twin/balances.py carries a 31 s gas-transfer mode and a 14 day
+# growth mode, five orders of magnitude apart, so it needs an implicit
+# A-stable method (BDF or Radau). An explicit one is stability-limited by the
+# fast mode and would need ~1e6 steps per fortnight of culture.
+scipy>=1.11.0
+
 # --- Utilities ---
 numpy>=1.26.0
 matplotlib>=3.8.0
@@ -19,6 +27,10 @@ pytest>=8.0.0
 # cross-check -- it had been skipping in every CI run since it was written.
 iapws>=1.5.4              # IAPWS-95 / IAPWS-97 reference implementation
 
+# scipy was on this list until twin/integrate.py imported it directly; it is
+# now listed above under the same rule that removed it, which is that a
+# dependency appears here when code calls it and not before.
+#
 # REMOVED, because nothing in this repository imports them. They were listed
 # as the engines behind the simulations; the scripts named after them are
 # hand-fitted algebraic correlations in numpy. Reinstate a line here only
@@ -32,6 +44,5 @@ iapws>=1.5.4              # IAPWS-95 / IAPWS-97 reference implementation
 #   pyomo       - only an IDAES dependency
 #   meep, h5py  - the .ctl files are never executed by the twin or by CI
 #   pandas      - imported nowhere
-#   scipy       - only reached indirectly, through openmdao's optimizer
 #   pyyaml      - imported nowhere
 #   jinja2      - SIMULATION_REPORT.md is written by hand, not generated
