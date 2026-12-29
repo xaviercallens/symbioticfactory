@@ -117,13 +117,42 @@ def test_no_pwm_on_the_dosing_pumps():
                     f"PWM is back on a dosing pump: {line.strip()}"
 
 
-def test_pumps_are_gated_on_calibration():
+def test_pumps_are_gated_on_a_trustworthy_reading():
+    """The gate is now stricter than calibration alone.
+
+    It used to be `if (!phIsCalibrated())`. That was necessary and not
+    sufficient: sf_ph_from_counts clamps its result to [0, 14], so a
+    disconnected probe on a CALIBRATED unit reads a clean pH 0.00 or pH 14.00 --
+    inside the accepted band, and an unambiguous instruction to dose in one
+    direction forever. The gate is now calibration AND plausible raw counts.
+    """
     src = _code("fire_pid_controller.h")
-    assert "phIsCalibrated()" in src
-    # The guard must come before any pump is driven high.
-    guard = src.index("if (!phIsCalibrated())")
+    assert "phIsCalibrated()" in src, "calibration is still part of the gate"
+    assert "sf_ph_counts_plausible" in src, \
+        "a calibrated unit with a railed ADC must not be trusted"
+    # Both conditions must be in the gate, and the gate before any pump.
+    guard = src.index("if (!phTrustworthy)")
+    trust = src.index("bool phTrustworthy")
+    assert "phIsCalibrated()" in src[trust:guard], \
+        "the trust test must include the calibration check"
+    assert "sf_ph_counts_plausible" in src[trust:guard], \
+        "the trust test must include the plausibility check"
     dose = src.index("digitalWrite(BASE_PUMP_PIN, baseOn")
-    assert guard < dose, "the pumps are actuated before the calibration check"
+    assert guard < dose, "the pumps are actuated before the trust check"
+
+
+def test_dosing_is_behind_a_latching_guard():
+    """Pacing alone cannot stop a runaway; see sf_dose_guard_t."""
+    src = _code("fire_pid_controller.h")
+    guard = src.index("sf_dose_guard_update")
+    dose = src.index("digitalWrite(BASE_PUMP_PIN, baseOn")
+    assert guard < dose, "the dose guard must be consulted before the pumps"
+    assert "sf_dose_guard_note_dose" in src, \
+        "delivered doses must be counted, or the budget never fills"
+    # And nothing in the control path may clear it.
+    body = src[src.index("void processFIREControllers"):dose]
+    assert "sf_dose_guard_reset" not in body, \
+        "a latched dose guard must only be cleared by a human"
 
 
 def test_the_invented_ph_mapping_is_gone():
@@ -175,10 +204,39 @@ def test_mqtt_setpoints_are_range_checked():
     assert "sf_ph_setpoint_is_valid" in fire
 
 
-def test_uncalibrated_ph_is_published_as_null_not_as_a_number():
+def test_unmeasured_values_are_published_as_null_not_as_numbers():
+    """pH always did this. Temperature did not, and that was worse.
+
+    currentTemp holds the LAST GOOD reading after a probe failure -- right for a
+    local display, wrong to publish, because downstream it arrives as a live
+    temperature and stays plausible for as long as the probe is dead. The Edge
+    AI then trains on, and acts on, a number that stopped being a measurement
+    some time ago.
+    """
     main = _code("main.cpp")
-    assert '\\"ph\\":null' in main, \
-        "an uncalibrated probe must not publish a fabricated pH"
+    # Both fields are built as "null" or a number, then interpolated.
+    assert 'snprintf(phField' in main and 'snprintf(tempField' in main, \
+        "pH and temperature must both be built as nullable fields"
+    for field in ("phField", "tempField"):
+        start = main.index(f"char {field}[")
+        end = main.index(";", main.index('"null"', start))
+        assert '"null"' in main[start:end + 1], \
+            f"{field} must be able to publish null"
+    # The freshness test must exist and gate the temperature field.
+    assert "tempIsFresh()" in main, \
+        "temperature must be published as null when the probe is not reading"
+    assert "if (tempIsFresh())" in main, "and gated on exactly that"
+    assert "if (phIsCalibrated())" in main, "as pH already was"
+
+
+def test_duty_published_is_the_relay_state_not_the_pid_request():
+    """These differ whenever the interlock vetoes or the dwell holds a state."""
+    main = _code("main.cpp")
+    assert "heater_on" in main, "the relay's actual state must be published"
+    assert "heaterRelayIsOn()" in main, "and read from the relay, not the PID"
+    assert '"duty":' not in main, \
+        "a bare `duty` reads as what the heater did; it is the PID's request"
+    assert "duty_requested" in main, "so it must be named as a request"
 
 
 def test_no_claim_of_hardware_validation():

@@ -75,6 +75,15 @@ void mqttCallback(char *topic, byte *payload, unsigned int length) {
     } else {
       Serial.println("[FIRE] Interlock reset ignored: payload must be CONFIRM");
     }
+  } else if (t == "symbiotic/fire/reset_dose_guard") {
+    // Same posture as the thermal interlock: clearing a latched dose lock is
+    // an operator decision. Every reason it latches for means the probe, the
+    // reagent supply or the setpoint is wrong.
+    if (message == "CONFIRM") {
+      resetDoseGuard();
+    } else {
+      Serial.println("[FIRE] Dose guard reset ignored: payload must be CONFIRM");
+    }
   }
 }
 
@@ -87,6 +96,7 @@ void reconnect() {
       client.subscribe("symbiotic/fire/set_ph");
       client.subscribe("symbiotic/fire/set_temp");
       client.subscribe("symbiotic/fire/reset_interlock");
+      client.subscribe("symbiotic/fire/reset_dose_guard");
     } else {
       Serial.print("failed, rc=");
       Serial.println(client.state());
@@ -100,6 +110,7 @@ void reconnect() {
 //   CAL CLEAR  - forget the calibration (disables dosing)
 //   STATUS     - print the control state
 //   RESET      - clear a latched thermal interlock
+//   DOSERESET  - clear a latched dose guard
 void processSerialCommands() {
   if (!Serial.available()) {
     return;
@@ -120,11 +131,17 @@ void processSerialCommands() {
     clearPhCalibration();
   } else if (line == "RESET") {
     resetThermalInterlock();
+  } else if (line == "DOSERESET") {
+    resetDoseGuard();
   } else if (line == "STATUS") {
     Serial.printf("[STATUS] temp=%.2fC setpoint=%.2fC duty=%.2f heater=%s\n",
                   currentTemp, tempSetpoint, heaterDuty,
                   thermalInterlockTripped() ? "LOCKED OFF" : "under control");
-    Serial.printf("[STATUS] interlock=%s\n", thermalInterlockReason());
+    Serial.printf("[STATUS] interlock=%s temp_fresh=%s relay=%s\n",
+                  thermalInterlockReason(), tempIsFresh() ? "yes" : "NO",
+                  heaterRelayIsOn() ? "closed" : "open");
+    Serial.printf("[STATUS] dose guard=%s%s\n", doseGuardReason(),
+                  doseGuardLocked() ? " [LATCHED: send DOSERESET]" : "");
     if (phIsCalibrated()) {
       Serial.printf("[STATUS] pH=%.2f setpoint=%.2f raw=%d (%.1f counts/pH)\n",
                     currentPh, phSetpoint, phCounts,
@@ -136,7 +153,8 @@ void processSerialCommands() {
     Serial.printf("[STATUS] LED %.2f Hz (half period %u us)\n",
                   currentPulseFrequencyHz, pulseHalfPeriodUs);
   } else if (line.length() > 0) {
-    Serial.println("[CMD] CAL LOW | CAL HIGH | CAL CLEAR | RESET | STATUS");
+    Serial.println("[CMD] CAL LOW | CAL HIGH | CAL CLEAR | RESET | "
+                   "DOSERESET | STATUS");
   }
 }
 
@@ -170,23 +188,46 @@ void loop() {
     lastTelemetryTime = currentMillis;
 
     if (client.connected()) {
-      char telemetryPayload[256];
-      // Send FIRE module thermodynamic state. pH is published as null when the
-      // probe is uncalibrated rather than as a fabricated number: the Edge AI
-      // must not train or act on an invented reading.
-      if (phIsCalibrated()) {
-        snprintf(telemetryPayload, sizeof(telemetryPayload),
-                 "{\"temp\":%.2f,\"ph\":%.2f,\"hz\":%.2f,\"duty\":%.3f,"
-                 "\"interlock\":\"%s\",\"ph_calibrated\":true}",
-                 currentTemp, currentPh, currentPulseFrequencyHz, heaterDuty,
-                 thermalInterlockReason());
+      char telemetryPayload[320];
+
+      // Every field is published as null when there is no measurement behind
+      // it. pH already did this; temperature did not.
+      //
+      // currentTemp holds the LAST GOOD reading after a probe failure, which
+      // is right for a local display and wrong to publish: downstream this
+      // arrives as a live temperature and stays plausible for as long as the
+      // probe is dead. The Edge AI then trains on, and acts on, a number that
+      // stopped being a measurement some time ago. `duty` had the same shape of
+      // problem for a different reason: it published the PID's REQUEST, which
+      // is not what the relay did -- the interlock can veto it, time
+      // proportioning spends most of its window off, and the minimum dwell can
+      // hold either state.
+      char tempField[24];
+      if (tempIsFresh()) {
+        snprintf(tempField, sizeof(tempField), "%.2f", currentTemp);
       } else {
-        snprintf(telemetryPayload, sizeof(telemetryPayload),
-                 "{\"temp\":%.2f,\"ph\":null,\"hz\":%.2f,\"duty\":%.3f,"
-                 "\"interlock\":\"%s\",\"ph_calibrated\":false}",
-                 currentTemp, currentPulseFrequencyHz, heaterDuty,
-                 thermalInterlockReason());
+        snprintf(tempField, sizeof(tempField), "null");
       }
+
+      char phField[24];
+      if (phIsCalibrated()) {
+        snprintf(phField, sizeof(phField), "%.2f", currentPh);
+      } else {
+        snprintf(phField, sizeof(phField), "null");
+      }
+
+      snprintf(telemetryPayload, sizeof(telemetryPayload),
+               "{\"temp\":%s,\"ph\":%s,\"hz\":%.2f,"
+               "\"duty_requested\":%.3f,\"heater_on\":%s,"
+               "\"interlock\":\"%s\",\"ph_calibrated\":%s,"
+               "\"temp_fresh\":%s,\"dose_guard\":\"%s\"}",
+               tempField, phField, currentPulseFrequencyHz,
+               heaterDuty,
+               heaterRelayIsOn() ? "true" : "false",
+               thermalInterlockReason(),
+               phIsCalibrated() ? "true" : "false",
+               tempIsFresh() ? "true" : "false",
+               doseGuardReason());
       client.publish("symbiotic/telemetry/state", telemetryPayload);
       Serial.printf("[TX] %s\n", telemetryPayload);
     }
