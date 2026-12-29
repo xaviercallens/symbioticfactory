@@ -201,11 +201,17 @@ further modelling. If you measure one, open an issue with the raw data.
 A contributor will hit these. They are listed rather than quietly reconciled,
 because picking a winner is itself a judgement someone should defend.
 
-* **CO₂ per kg of dry biomass: 1.83 or 1.8504?** `energy_carbon.py:146` sets
-  `CO2_FIXED_PER_KG_DRY_BIOMASS = 1.83` as a constant, repeated across eleven
-  sites. `factory_mdo_model.py:172` recomputes it inline as
-  `0.505 × 44.01 / 12.011` = **1.8504**. The two are ~1.1% apart and neither
-  cites the other.
+* ~~**CO₂ per kg of dry biomass: 1.83 or 1.8504?**~~ **Decided 2026-12-29:
+  1.8504, the derivation.** `energy_carbon.py` asserted a rounded `1.83`
+  across eleven sites while `factory_mdo_model.py` and
+  `idaes_master_flowsheet.py` recomputed `0.505 × 44.01 / 12.011` = 1.8504
+  inline. The constant is now DERIVED from the carbon mass fraction and the
+  molar masses, in every module, so the rounding cannot come back. Net CO₂ at
+  19.6 gCO₂e/kWh moved from +0.38 to **+0.36 kg/kg** — still a net source,
+  and no gate threshold was touched. What is still undecided is the carbon
+  FRACTION itself: 0.505 is generic, and *A. platensis*' own published
+  formula gives 0.48119 (`twin/stoichiometry.py`), a 4.95% gap that only a
+  CHNS analysis of this culture can close.
 * **µmax for *Chlorella*: 0.4 /d here, 1.44 /d in OpenCycloInitiative.**
   `chlorella_flux.py:63` sets `MU_MAX_PER_DAY = 0.4`, inside a measured band of
   0.344–0.84 that its own docstring cites. The sister project
@@ -413,8 +419,8 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 > **Why the products shrank by 3.4×.** The flowsheet produced 1.8 kg of dry
 > biomass per kg of CO₂ fixed. That is the ratio inverted: dry algal biomass is
 > ~50.5% carbon, so 1 kg of CO₂ yields 1/1.85 = **0.54 kg** of biomass. The
-> repository's own `chlorella_flux.py` states the correct figure (1.83 kg CO₂
-> per kg biomass) in its comments. Biomass is now derived from a carbon
+> repository's own `chlorella_flux.py` states the correct figure (1.8504 kg
+> CO₂ per kg biomass) in its comments. Biomass is now derived from a carbon
 > balance, and every block's mass residual is reported instead of being
 > accumulated and discarded.
 

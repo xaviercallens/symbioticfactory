@@ -182,7 +182,8 @@ def test_productivity_is_now_inside_the_measured_band(chlorella):
 def test_co2_and_o2_still_follow_the_stoichiometry(chlorella):
     result = chlorella.ChlorellaPhotosynthesisModel().predict_biomass_yield()
     biomass = result['total_biomass_kg_day']
-    assert result['co2_consumed_kg_day'] == pytest.approx(biomass * 1.83)
+    assert result['co2_consumed_kg_day'] == pytest.approx(
+        biomass * 0.505 * 44.01 / 12.011)
     assert result['o2_produced_kg_day'] == pytest.approx(biomass * 1.37)
 
 

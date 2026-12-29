@@ -81,8 +81,8 @@ The sign is NOT unconditional, and saying so would be the same kind of
 overclaim in reverse. At the defaults the reactor emits 1.21x what it fixes
 on RTE's 19.6 gCO2e/kWh. But:
 
-  * `max_electricity_for_sink(19.6)` is 93.4 kWh/kg against the 112.8 kWh/kg
-    the defaults draw. A 17% cut in specific electricity flips the sign on
+  * `max_electricity_for_sink(19.6)` is 94.4 kWh/kg against the 112.8 kWh/kg
+    the defaults draw. A 16% cut in specific electricity flips the sign on
     the French production grid -- that is an engineering target, not a wall.
   * At BOTH physical ceilings (4.5 umol/J, 1.8 g/mol) with lighting only, the
     reactor draws 34.3 kWh/kg and its break-even rises to 53.3 gCO2e/kWh. It
@@ -96,9 +96,9 @@ closing the gap is a lighting-efficiency and auxiliary-load problem of order
 improving the reactor can.
 
 Carbon fixed
-  * 1.83 kg CO2 per kg of dry biomass, from the carbon content of algal
-    biomass (50.5% C x 44.01/12.011). The same figure chlorella_flux.py and
-    idaes_master_flowsheet.py already use.
+  * 1.8504 kg CO2 per kg of dry biomass, from the carbon content of algal
+    biomass (50.5% C x 44.01/12.011). Derived here, not asserted, and the
+    same figure chlorella_flux.py and idaes_master_flowsheet.py now use.
 
 WHAT THIS MODULE DOES NOT CLAIM
 -------------------------------
@@ -142,8 +142,25 @@ PHOTON_EFFICACY_PHYSICAL_CEILING_UMOL_PER_J = 5.52
 #: photons. Above this you are claiming fewer than 8 photons per fixed CO2.
 YIELD_ON_LIGHT_CEILING_G_PER_MOL = 1.8
 
-#: kg CO2 fixed per kg of dry algal biomass (50.5% C, M_CO2/M_C = 3.664).
-CO2_FIXED_PER_KG_DRY_BIOMASS = 1.83
+#: Carbon mass fraction of dry algal biomass. A generic figure for algal
+#: biomass, not a measurement of this culture; `twin/stoichiometry.py` gives
+#: what A. platensis' own published elemental formula implies instead.
+CARBON_MASS_FRACTION_DRY_BIOMASS = 0.505
+
+#: Molar mass ratio CO2/C, g/mol over g/mol (IUPAC 2021).
+M_CO2_OVER_M_C = 44.01 / 12.011
+
+#: kg CO2 fixed per kg of dry algal biomass: 1.8504, DERIVED from the two
+#: constants above rather than asserted. It read 1.83 until 2026-12-29, which
+#: is 0.505 x 3.664 rounded down by 0.02 -- a figure the module's own
+#: docstring already contradicted. The repository asked which of the two to
+#: keep (README, "CO2 per kg of dry biomass: 1.83 or 1.8504?"); the answer is
+#: the derivation, so there is now nothing left to round.
+#:
+#: TO BE REVIEWED OR IMPROVED: 0.505 is generic. Nobody has measured the
+#: carbon content of THIS culture. An elemental analysis (CHNS) of a dried
+#: sample would settle it and would move every carbon figure below with it.
+CO2_FIXED_PER_KG_DRY_BIOMASS = CARBON_MASS_FRACTION_DRY_BIOMASS * M_CO2_OVER_M_C
 
 #: Named grid scenarios, gCO2e/kWh. See the module docstring for sources.
 GRID_SCENARIOS = {

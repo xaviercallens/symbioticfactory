@@ -239,7 +239,7 @@ def test_the_elemental_formula_gives_the_carbon_fraction_it_claims():
 
 
 def test_the_disagreement_with_the_rest_of_the_twin_is_pinned():
-    """0.505 and 1.83 are asserted in three other modules; this is the gap.
+    """0.505, and so 1.8504, is used by three other modules; this is the gap.
 
     Not a failure: a recorded disagreement, so that closing it is a visible
     decision rather than a drift.
@@ -247,7 +247,7 @@ def test_the_disagreement_with_the_rest_of_the_twin_is_pinned():
     formula = stoichiometry.ARTHROSPIRA_PLATENSIS
     gap = (formula.co2_fixed_kg_per_kg()
            / stoichiometry.LEGACY_CO2_FIXED_KG_PER_KG - 1.0)
-    assert gap == pytest.approx(-0.0366, abs=0.002), (
+    assert gap == pytest.approx(-0.0472, abs=0.002), (
         "the published formula for A. platensis gives 3.66% less CO2 fixed "
         "per kg than the generic 0.505 carbon fraction that energy_carbon.py, "
         "chlorella_flux.py and idaes_master_flowsheet.py assert. If that gap "

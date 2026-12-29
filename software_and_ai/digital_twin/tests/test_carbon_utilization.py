@@ -106,7 +106,7 @@ def test_a_lower_cue_outgasses_more_and_fixes_less(flowsheet):
 
 def test_cylinder_consumption_exceeds_the_stoichiometric_requirement(
         flowsheet):
-    """2.85 kg of bottled CO2 per kg dry, where stoichiometry needs 1.83.
+    """2.85 kg of bottled CO2 per kg dry, where stoichiometry needs 1.8504.
 
     This is the number the CUE exists to expose: a 56% overhead on the gas
     bill that the old `fixation_eff` hid inside the exhaust stream.
@@ -117,7 +117,7 @@ def test_cylinder_consumption_exceeds_the_stoichiometric_requirement(
         1.0 - flowsheet.ALGAE_COMPOSITION['moisture'])
     per_kg = water.co2_rate / biomass_dry
     assert per_kg == pytest.approx(2.85, abs=0.05)
-    assert per_kg > 1.83
+    assert per_kg > 1.8504
 
 
 def test_the_flowsheet_reports_the_budget(flowsheet):

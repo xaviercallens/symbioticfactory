@@ -234,7 +234,7 @@ class WATERCycloreactor(UnitBlock):
         # dry biomass per kg of CO2. That is the ratio inverted: dry algal
         # biomass is ~50.5% carbon (ALGAE_COMPOSITION above), so fixing 1 kg of
         # CO2 yields 1/1.85 = 0.54 kg of biomass, not 1.8 kg. chlorella_flux.py
-        # states the correct figure (1.83 kg CO2 per kg biomass) in its own
+        # states the correct figure (1.8504 kg CO2 per kg biomass) in its own
         # comments. The old factor inflated every downstream product by 3.4x.
         co2_per_dry_biomass = ALGAE_COMPOSITION['C'] * (M_CO2 / M_C)
         biomass_dry = co2_fixed / co2_per_dry_biomass
