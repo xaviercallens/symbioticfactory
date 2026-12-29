@@ -349,11 +349,22 @@ def test_co2_transfer_is_a_mass_flow():
 
     # Transfer-limited here, so what reaches the algae is capacity times the
     # biological terms -- never more than the capacity itself.
+    assert capacity == pytest.approx(
+        float(prob.get_val('water.co2_transfer_capacity')[0]), rel=1e-12), \
+        "the module's published capacity must be kLa x V x C_sat"
     assert capacity < injected, \
-        "at the correlated kLa, mass transfer is supposed to bind"
+        "at the correlated kLa, the interface cannot deliver the injection"
     assert absorbed <= capacity + 1e-15
 
     # The dimensional claim: linear in each factor, separately.
+    #
+    # This reads `co2_transfer_capacity`, which the module now publishes,
+    # rather than inferring the capacity from `co2_absorbed`. It has to:
+    # since the reactor volume began setting a biological ceiling as well,
+    # `co2_absorbed` is whichever of the two ceilings is lower, and at any
+    # large CO2 flow that is the biological one -- which is flat in kLa and
+    # in C_sat. Reading the capacity off the absorbed flow would therefore
+    # report the units bug as fixed while measuring something else entirely.
     water = mdo.WATERModule()
     water.setup()
 
@@ -361,11 +372,10 @@ def test_co2_transfer_is_a_mass_flow():
         outputs = {}
         inputs = {'kla': kla_h, 'reactor_volume': vol,
                   'co2_saturation_kg_m3': sat, 'co2_flow_rate': 1.0e9,
-                  'led_frequency': 25.0, 'freshwater_rate': 0.0}
+                  'led_frequency': 25.0, 'freshwater_rate': 0.0,
+                  'cell_density_g_L': mdo.CELL_DENSITY_G_L}
         water.compute(inputs, _CapturingOutputs(outputs))
-        # co2_flow_rate is set far above any capacity, so the dissolved term
-        # is the capacity and the fixed term is a fixed multiple of it.
-        return outputs['co2_absorbed']
+        return outputs['co2_transfer_capacity']
 
     base = capacity_of(kla_per_hour, volume, saturation)
     assert capacity_of(2.0 * kla_per_hour, volume, saturation) == \

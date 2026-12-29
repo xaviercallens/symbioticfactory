@@ -53,6 +53,36 @@ def _load_twin_module(relative_to_twin, name):
 
 
 _kla = _load_twin_module('02_WATER_Simulations/kla_correlation.py', 'sf_kla')
+_chlorella = _load_twin_module('05_WETWARE_Simulations/chlorella_flux.py',
+                               'sf_chlorella')
+
+#: Standing cell density the Chlorella correlation assumes, g/L. Its own
+#: default, named here rather than repeated as a literal.
+CELL_DENSITY_G_L = 2.0
+
+#: Culture temperature the growth ceiling is evaluated at, degrees C. The
+#: correlation's own default; this model carries no thermal state for the
+#: culture, so pretending to pick one here would be inventing a number.
+CULTURE_TEMPERATURE_C = 25.0
+
+
+def _growth_limit_kg_s(reactor_volume_m3, cell_density_g_L, led_frequency_hz):
+    """Dry-biomass ceiling the growth correlation sets for this volume, kg/s.
+
+    The same correlation the master flowsheet obeys, at the same conditions,
+    so the two system models cannot disagree about how fast algae grow. Note
+    that chlorella_flux.py's own output says the LED frequency changes
+    NOTHING in this model once mu is bounded by the measured maximum: the
+    frequency is passed through here so that the dependency is real if that
+    ever ceases to be true, not because it currently buys anything.
+    """
+    model = _chlorella.ChlorellaPhotosynthesisModel(
+        led_frequency_hz=led_frequency_hz,
+        temperature_C=CULTURE_TEMPERATURE_C)
+    daily = model.predict_biomass_yield(
+        reactor_volume_L=reactor_volume_m3 * 1000.0,
+        cell_density_g_L=cell_density_g_L)['total_biomass_kg_day']
+    return daily / 86400.0
 
 #: The sparger's operating point, as idaes_master_flowsheet.py states it for
 #: the same reactor. kLa is a function of the superficial gas velocity, so it
@@ -102,13 +132,17 @@ OBJECTIVE_REFERENCE_EROI = 0.0322
 
 #: What the UNSCALED driver stopped at, and what the scaled one reaches.
 #: Kept so a test can pin that the scaling is load-bearing, not decoration.
-#: Re-measured when kLa came from the correlation: 0.032206 and 0.037198
-#: before, which were the same two points on a factory 9.9x too large. The
-#: 15.5% improvement the scaling buys is almost unchanged, because EROI here
-#: is very nearly scale-invariant -- which is exactly why the kLa error could
-#: not be seen in the objective.
-UNSCALED_DRIVER_STOPS_AT_EROI = 0.032074
-SCALED_DRIVER_REACHES_EROI = 0.037041
+#: Re-measured twice. 0.032206 / 0.037198 with kLa asserted at 0.05 /s;
+#: 0.032074 / 0.037041 once kLa came from the correlation, barely moved,
+#: because the EROI of this model is very nearly scale-invariant -- which is
+#: exactly why a 9.9x error in the factory's size could not be seen in the
+#: objective. 0.022144 / 0.025583 once the reactor volume also sets a
+#: biological ceiling, and THIS time the objective did move, by -31%: the
+#: biomass fell a further 292x and the 150 W pump, the one load that does not
+#: scale with it, went from 0.18% of the energy input to 31.0% of it. The
+#: improvement the scaling buys is 15.5% throughout.
+UNSCALED_DRIVER_STOPS_AT_EROI = 0.022144
+SCALED_DRIVER_REACHES_EROI = 0.025583
 
 #: Dry fraction of the wet biomass stream (the rest is water).
 DRY_FRACTION_OF_WET_BIOMASS = 0.15
@@ -187,7 +221,13 @@ class WATERModule(om.ExplicitComponent):
         self.add_input('led_frequency', val=25.0, units='Hz',
                         desc='LED flashing-light frequency')
         self.add_input('reactor_volume', val=0.050, units='m**3',
-                        desc='Total photobioreactor volume')
+                        desc='Total photobioreactor volume. Load-bearing in '
+                             'TWO places: the mass-transfer capacity and the '
+                             'biological growth ceiling.')
+        self.add_input('cell_density_g_L', val=CELL_DENSITY_G_L,
+                        units='g/L',
+                        desc='Standing cell density the growth correlation '
+                             'in chlorella_flux.py assumes')
 
         # Outputs
         self.add_output('biomass_rate', val=0.0, units='kg/s',
@@ -196,6 +236,19 @@ class WATERModule(om.ExplicitComponent):
                          desc='Net CO2 absorbed by the algae')
         self.add_output('co2_exhaust', val=0.0, units='kg/s',
                          desc='Unabsorbed CO2 vented to FIRE Z-scheme')
+        # The two ceilings are outputs, not local variables. Which one binds
+        # decides what this whole factory is limited by, and a reader -- or a
+        # test of the dimensional property of either one -- should not have to
+        # infer it from co2_absorbed, whose value is whichever ceiling won.
+        self.add_output('co2_transfer_capacity', val=0.0, units='kg/s',
+                         desc='kLa * V * C_sat: the most CO2 the interface '
+                              'can deliver to this volume, kg/s')
+        self.add_output('growth_limit_dry', val=0.0, units='kg/s',
+                         desc='Dry biomass the growth correlation allows in '
+                              'this volume, kg/s')
+        self.add_output('growth_is_binding', val=0.0,
+                         desc='1.0 when biology limits, 0.0 when the carbon '
+                              'supply does')
 
         # Without declared partials every derivative is zero and the
         # optimizer stops after one iteration having changed nothing.
@@ -222,14 +275,46 @@ class WATERModule(om.ExplicitComponent):
         flash_eff = 1.0 - np.exp(-0.08 * inputs['led_frequency'])
 
         co2_fixed = co2_dissolved * flash_eff * 0.85  # 85% biological fixation
-        outputs['co2_absorbed'] = co2_fixed
-        outputs['co2_exhaust'] = inputs['co2_flow_rate'] - co2_fixed
 
         # Biomass from a CARBON balance: dry algal biomass is ~50.5% carbon,
         # so 1 kg of fixed CO2 gives 1/(0.505*44.01/12.011) = 0.54 kg of dry
         # biomass. The old line multiplied by 1.8, which is the ratio
         # inverted (1.83 kg CO2 per kg biomass) and inflated biomass 3.4x.
-        dry_biomass = co2_fixed / (0.505 * 44.01 / 12.011)
+        carbon_limited_dry = co2_fixed / (0.505 * 44.01 / 12.011)
+
+        # --- The reactor volume also sets a BIOLOGICAL ceiling ---
+        #
+        # Until now `reactor_volume` entered this component once, through the
+        # transfer capacity above, and nothing here asked whether the algae
+        # could actually grow that fast in that volume. The master flowsheet
+        # had the same gap and it was worse there, because its volume entered
+        # nowhere at all. Correcting only the flowsheet would leave the two
+        # system models disagreeing about the biomass of the same 100 L
+        # reactor by a factor of about 292 -- exactly the kind of divergence
+        # `test_mdo_kla_from_correlation.py` exists to forbid for kLa.
+        #
+        # The ceiling comes from the repository's own bounded Chlorella
+        # correlation, evaluated at this component's own operating point, so
+        # there is still only one growth law in the twin.
+        # np.ravel so this reads a scalar the same way whether OpenMDAO hands
+        # it a one-element array or a test harness hands it a float.
+        growth_limited_dry = _growth_limit_kg_s(
+            float(np.ravel(inputs['reactor_volume'])[0]),
+            float(np.ravel(inputs['cell_density_g_L'])[0]),
+            float(np.ravel(inputs['led_frequency'])[0]))
+
+        outputs['co2_transfer_capacity'] = co2_capacity
+        outputs['growth_limit_dry'] = growth_limited_dry
+        outputs['growth_is_binding'] = float(
+            growth_limited_dry <= float(np.ravel(carbon_limited_dry)[0]))
+
+        dry_biomass = np.minimum(carbon_limited_dry, growth_limited_dry)
+        # The CO2 actually fixed follows the biomass, so the carbon balance
+        # closes on the biomass that is grown rather than on the biomass the
+        # carbon supply would have allowed.
+        co2_fixed = dry_biomass * (0.505 * 44.01 / 12.011)
+        outputs['co2_absorbed'] = co2_fixed
+        outputs['co2_exhaust'] = inputs['co2_flow_rate'] - co2_fixed
         outputs['biomass_rate'] = dry_biomass / (1.0 - 0.85)  # wet, 85% water
 
 
@@ -599,21 +684,24 @@ def build_and_run(heat_recovery_fraction=None):
         print("  ⚠️  BOUNDARY SOLUTION — not an interior optimum:")
         for line in at_bound:
             print(f"        {line}")
-        # This used to read that the optimizer was SUPPRESSING algal growth,
-        # which was true while the Z-scheme credited ethanol from a fraction
-        # of the exhaust. Both of that explanation's premises are now gone:
-        # the ethanol stream is zero until a catalyst inventory exists
-        # (photocatalysis.py), and with kLa taken from the correlation the CO2
-        # transfer is the binding limit. led_frequency now runs to its UPPER
-        # bound, i.e. the optimizer RAISES growth. Saying the opposite would
-        # be a stale explanation, which is its own kind of wrong answer.
-        print("      Every exported stream scales with the biomass, and so")
-        print("      does the lighting load, so the ratio between them is")
-        print("      flat in scale. What the optimizer is actually doing is")
-        print("      diluting the one term that does NOT scale -- the 150 W")
-        print("      pump, the last asserted load in this model -- by making")
-        print("      the factory as large as its bounds allow. That is a")
-        print("      statement about an un-measured constant, not a design.")
+        # This explanation has now been wrong twice, so it is worth saying
+        # plainly what each version assumed. It first read that the optimizer
+        # was SUPPRESSING algal growth, true only while the Z-scheme credited
+        # ethanol from the exhaust. It then read that led_frequency ran to
+        # its upper bound to dilute the 150 W pump, true only while the
+        # biomass still depended on the dissolved CO2 that `flash_eff` acts
+        # on. Now the reactor volume sets a biological ceiling, the growth
+        # term does not depend on the frequency, and led_frequency has no
+        # gradient at all -- so there is nothing left for it to dilute.
+        print("      What is left on a bound is thermal. The LED frequency is")
+        print("      not interior: it has NO GRADIENT, because the biomass is")
+        print("      now set by the growth correlation in this volume and")
+        print("      that correlation does not depend on the frequency. Of")
+        print("      three design variables, one is pinned, one is inert, and")
+        print("      only pyrolysis_temp lands in the interior.")
+        print("      The 150 W pump is now 31% of the energy input, against")
+        print("      0.18% before the volume was wired in, so a large share")
+        print("      of this objective turns on a load nobody measured.")
         print("=" * 70)
 
     return prob

@@ -182,17 +182,77 @@ def test_mdo_model_runs_to_completion():
 
 
 def test_mdo_design_variables_actually_affect_the_objective():
-    """No declared partials meant every derivative was zero.
+    """No declared partials meant EVERY derivative was zero.
 
     The driver then "converged" after a single iteration without changing any
-    design variable, which looked like a successful optimization.
+    design variable, which looked like a successful optimization. That is the
+    defect this test exists to catch, and the signature of it is that no
+    design variable has a gradient.
+
+    Which variable can establish that is not a free choice, and the obvious
+    reading is wrong. These totals are taken AT the optimum, where a variable
+    that converged into the interior has a gradient of zero BY DEFINITION --
+    that is what an interior optimum is. `pyrolysis_temp` is in exactly that
+    state, two degrees inside its upper bound, so its zero says the optimizer
+    worked, not that the partials are missing. The variable that can tell
+    the two apart is one held AGAINST a bound, where the gradient is nonzero
+    and the limit is what stops it: `htl_temp`.
+
+    `led_frequency` is a third case, checked below: its derivative is zero
+    everywhere, for a reason in the model rather than a missing declaration.
     """
     pytest.importorskip("openmdao", reason="openmdao is not installed")
     mdo = _load("00_Orchestrator/factory_mdo_model.py", "sf_factory_mdo_totals")
     prob = mdo.build_and_run()
-    totals = prob.compute_totals(of=['eroi'], wrt=['led_frequency', 'htl_temp'])
-    for key, jac in totals.items():
-        assert abs(jac).max() > 0.0, f"d(eroi)/d{key} is zero — partials not declared?"
+
+    totals = prob.compute_totals(of=['eroi'], wrt=['htl_temp'])
+    (jac,) = totals.values()
+    assert abs(jac).max() > 0.0, (
+        "d(eroi)/d(htl_temp) is zero while htl_temp sits on its upper bound. "
+        "A variable pinned by a limit has a gradient; zero here means the "
+        "partials are not declared, which is the defect this test exists for.")
+
+    # And the interior variable's zero is cross-checked against the thing
+    # that makes it legitimate: distance from both of its bounds.
+    interior = prob.compute_totals(of=['eroi'], wrt=['pyrolysis_temp'])
+    (interior_jac,) = interior.values()
+    pyrolysis = float(prob.get_val('pyrolysis_temp')[0])
+    span = 873.15 - 673.15
+    assert abs(pyrolysis - 873.15) > 1e-3 * span
+    assert abs(pyrolysis - 673.15) > 1e-3 * span
+    assert abs(interior_jac).max() == pytest.approx(0.0, abs=1e-9)
+
+
+def test_the_led_frequency_has_no_gradient_and_the_model_says_why():
+    """The LED frequency is inert, and that is a finding, not a regression.
+
+    Two things had to be true at once for it to matter, and neither is:
+
+      * the biomass would have to be set by the carbon the sparger delivers,
+        since `flash_eff` acts on the dissolved CO2. Once the declared
+        reactor volume commands the biomass, the biological ceiling binds
+        some 292x lower and `flash_eff` no longer reaches the output;
+      * the growth correlation would have to depend on the frequency. It
+        does not: `chlorella_flux.py` prints, in its own run, that with mu
+        bounded by the measured maximum the flashing-light enhancement
+        saturates against that ceiling at every frequency from 1 to 100 Hz.
+
+    So the 25 Hz setpoint the ESP32 firmware drives is now supported by
+    neither system model and contradicted by neither: it simply does
+    nothing in either. Settling it needs the measurement in
+    VALIDATION_DATASET.md. OpenMDAO reports the same conclusion in its own
+    voice as a DerivativesWarning naming `led_frequency`.
+    """
+    pytest.importorskip("openmdao", reason="openmdao is not installed")
+    mdo = _load("00_Orchestrator/factory_mdo_model.py", "sf_factory_mdo_led")
+    prob = mdo.build_and_run()
+    totals = prob.compute_totals(of=['eroi'], wrt=['led_frequency'])
+    (jac,) = totals.values()
+    assert abs(jac).max() == 0.0, (
+        "d(eroi)/d(led_frequency) is no longer zero. If the growth model has "
+        "gained a frequency dependence, or the carbon supply has become the "
+        "binding constraint again, this test should be rewritten -- not the "
+        "model bent back to match it.")
 
 
 def test_mdo_does_not_optimize_membrane_area():

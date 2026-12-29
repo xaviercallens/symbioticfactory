@@ -127,7 +127,7 @@ GATED_EROI_SOURCE = 'FLOWSHEET_DESIGN_POINT'
 #:     python 00_Orchestrator/idaes_master_flowsheet.py
 #:     python 00_Orchestrator/factory_mdo_model.py   (needs openmdao)
 MEASURED_FLOWSHEET_EROI = 0.0328
-MEASURED_MDO_EROI = 0.0370
+MEASURED_MDO_EROI = 0.0256
 
 #: FALSE since factory_mdo_model.py began deriving its lighting load from
 #: biomass_rate. It declared 50 W of LEDs where the photon budget needs about
@@ -139,29 +139,41 @@ MDO_PARASITIC_IS_STILL_ASSERTED = False
 #: What the MDO USED to declare, and what each model now derives. Kept so the
 #: size of the correction stays legible after the fact.
 MDO_ASSERTED_PARASITIC_W = 200.0
-FLOWSHEET_DERIVED_PARASITIC_W = 713531.5
-#: 806801.1 until the MDO's kLa came from kla_correlation.py instead of an
-#: asserted 0.05 /s. That kLa put the CO2 transfer capacity ABOVE the injected
-#: flow, so mass transfer never bound and the MDO's whole factory -- biomass,
-#: photon budget, bio-crude, char -- was about 9.9x too large. The two models
-#: now agree about kLa as well as about the definition of EROI.
-MDO_DERIVED_LIGHTING_W = 81608.6
+#: 713531.5 until the declared reactor volume began commanding the biomass
+#: instead of the CO2 injection. The volume was stored and never read, so the
+#: flowsheet was reporting a 100 L reactor producing 1517.5 g/L/day where its
+#: own growth correlation gives 0.70 and records 0.5-2.0 as the measured
+#: band. Every stream fell by 2174x with the biomass, this load included.
+FLOWSHEET_DERIVED_PARASITIC_W = 328.3
+#: 806801.1 while the MDO's kLa was an asserted 0.05 /s; 81608.6 once it came
+#: from kla_correlation.py and mass transfer began to bind; 328.3 once the
+#: reactor volume set a BIOLOGICAL ceiling there too. The two models are now
+#: identical on this number, as they are on kLa and on the definition of
+#: EROI: all three were places where they could disagree, and none is left.
+MDO_DERIVED_LIGHTING_W = 328.3
 
 #: Setpoints at which each figure is obtained. The second reason they differ.
 FLOWSHEET_SETPOINTS = {'htl_temp_C': 300.0, 'pyrolysis_temp_C': 500.0,
                        'led_frequency_Hz': 25.0}
-MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 350.0, 'pyrolysis_temp_C': 600.0,
-                         'led_frequency_Hz': 100.0}
+MDO_OPTIMAL_SETPOINTS = {'htl_temp_C': 350.0, 'pyrolysis_temp_C': 598.0,
+                         'led_frequency_Hz': 25.0}
 
 #: Design variables the MDO leaves pinned against a bound at its optimum.
-#: It was two of three; it is now THREE of three. Correcting kLa made the
-#: optimizer LESS readable, not more: with CO2 transfer binding, every
-#: exported stream and the lighting load scale together, so the objective is
-#: flat in scale and the only thing led_frequency buys at its upper bound is
-#: dilution of the one load that does not scale -- the asserted 150 W pump.
-#: Measured: with pump_power set to 0 W the EROI is identical at 5, 25, 50 and
-#: 100 Hz, to twelve digits.
-MDO_BOUNDARY_VARIABLES = ('led_frequency', 'htl_temp', 'pyrolysis_temp')
+#: Two of three, then three of three once kLa came from the correlation, and
+#: now ONE of three -- which is not an improvement in readability, because of
+#: what happened to the other two. Once the reactor volume sets a biological
+#: ceiling, the biomass no longer depends on the dissolved CO2 that
+#: `flash_eff` acts on, and chlorella_flux.py's growth term does not depend
+#: on the frequency either: d(eroi)/d(led_frequency) is EXACTLY zero, and
+#: OpenMDAO says so in its own DerivativesWarning. So of three design
+#: variables one is pinned to a bound, one has no gradient at all, and only
+#: pyrolysis_temp lands in the interior. The 25 Hz firmware setpoint is now
+#: supported by neither system model.
+MDO_BOUNDARY_VARIABLES = ('htl_temp',)
+#: Design variables with no gradient at the optimum. Recorded separately
+#: because a variable that does nothing and a variable held at a limit are
+#: different failures and have different remedies.
+MDO_INERT_VARIABLES = ('led_frequency',)
 
 
 @dataclass
@@ -348,7 +360,10 @@ def format_comparison(comparison, indent="  "):
         f"moves them;")
     lines.append(
         f"{indent}  at its optimum {len(MDO_BOUNDARY_VARIABLES)} of 3 design "
-        f"variables sit on a bound, which the")
+        f"variables sit on a bound and")
+    lines.append(
+        f"{indent}  {len(MDO_INERT_VARIABLES)} of 3 have no gradient at all "
+        f"({', '.join(MDO_INERT_VARIABLES)}), which the")
     lines.append(
         f"{indent}  MDO itself flags as not a design. The gate measures the "
         f"design.")
@@ -381,6 +396,7 @@ def run_simulation():
     print(f"  Flowsheet setpoints: {FLOWSHEET_SETPOINTS}")
     print(f"  MDO optimum:         {MDO_OPTIMAL_SETPOINTS}")
     print(f"  Pinned at a bound:   {', '.join(MDO_BOUNDARY_VARIABLES)}")
+    print(f"  No gradient at all:  {', '.join(MDO_INERT_VARIABLES)}")
     print(f"  MDO lighting load:   {MDO_DERIVED_LIGHTING_W:,.0f} W "
           f"(derived; was {MDO_ASSERTED_PARASITIC_W:,.0f} W declared)")
     print(f"  Flowsheet's:         {FLOWSHEET_DERIVED_PARASITIC_W:,.0f} W "

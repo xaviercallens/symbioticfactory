@@ -47,6 +47,7 @@ _carbon = _load("00_Orchestrator/energy_carbon.py", "sf_energy_carbon")
 _kla = _load("02_WATER_Simulations/kla_correlation.py", "sf_kla")
 _nutrients = _load("02_WATER_Simulations/nutrient_recovery.py",
                    "sf_nutrient_recovery")
+_chlorella = _load("05_WETWARE_Simulations/chlorella_flux.py", "sf_chlorella")
 
 #: Fraction of the process water leaving HTL that is recovered and returned to
 #: the cycloreactor. An assumption, not a measurement.
@@ -164,13 +165,55 @@ class WATERCycloreactor(UnitBlock):
     CUE_DEFAULT = 0.65
     CUE_RANGE = (0.5, 0.8)
 
+    #: Culture conditions the growth model is evaluated at. These are the
+    #: setpoints this project declares elsewhere and not new numbers: 25 Hz
+    #: is the ESP32 firmware default, 2.0 mM is the dissolved CO2 the
+    #: Chlorella correlation is written around, 25 C is its own default and
+    #: 2.0 g/L is the standing cell density it assumes. The LED frequency is
+    #: carried for completeness: once mu is bounded, chlorella_flux.py's own
+    #: output says the frequency changes nothing in that model at all.
+    LED_FREQUENCY_HZ = 25.0
+    CO2_CONCENTRATION_MM = 2.0
+    CULTURE_TEMPERATURE_C = 25.0
+    CELL_DENSITY_G_L = 2.0
+
+    #: Henry's-law saturation of CO2 at the bubble pressure, kg/m3. The
+    #: default of kla_correlation.co2_transfer_rate_kg_s, named here so the
+    #: mass-transfer ceiling this block computes is traceable.
+    CO2_SATURATION_KG_M3 = 1.45
+
     def __init__(self, volume_m3=0.1, co2_rate_kg_s=0.005,
                  light_source='LED_ELECTRIC', lighting_params=None,
                  kla_regime='NANOBUBBLE', gas_flow_m3_s=2.1e-5,
-                 cross_section_m2=0.01, carbon_utilization_efficiency=None):
+                 cross_section_m2=0.01, carbon_utilization_efficiency=None,
+                 led_frequency_hz=None, co2_concentration_mM=None,
+                 culture_temperature_C=None, cell_density_g_L=None):
         super().__init__("WATER")
+        if volume_m3 <= 0.0:
+            raise ValueError(f"volume_m3 must be positive, got {volume_m3}")
         self.volume = volume_m3
         self.co2_rate = co2_rate_kg_s
+        #: Culture conditions, kept on the block so the report can show which
+        #: point the growth model was evaluated at.
+        self.led_frequency_hz = (self.LED_FREQUENCY_HZ
+                                 if led_frequency_hz is None
+                                 else float(led_frequency_hz))
+        self.co2_concentration_mM = (self.CO2_CONCENTRATION_MM
+                                     if co2_concentration_mM is None
+                                     else float(co2_concentration_mM))
+        self.culture_temperature_C = (self.CULTURE_TEMPERATURE_C
+                                      if culture_temperature_C is None
+                                      else float(culture_temperature_C))
+        self.cell_density_g_L = (self.CELL_DENSITY_G_L
+                                 if cell_density_g_L is None
+                                 else float(cell_density_g_L))
+        #: The growth model this block now obeys. It is the repository's own
+        #: Chlorella correlation, bounded by a measured mu_max; the block
+        #: does not carry a second, private growth law.
+        self.growth_model = _chlorella.ChlorellaPhotosynthesisModel(
+            led_frequency_hz=self.led_frequency_hz,
+            co2_concentration_mM=self.co2_concentration_mM,
+            temperature_C=self.culture_temperature_C)
         # WAS `self.kla = 0.05  # 1/s`, i.e. 180 /h: above every measured
         # photobioreactor value, above the coalescence plateau and above the
         # 150 /h design envelope -- and constant in gas flow, so injecting
@@ -217,29 +260,108 @@ class WATERCycloreactor(UnitBlock):
         #                 drop: it sets the CO2 cylinder consumption and it
         #                 belongs in the site carbon balance.
         #   exhaust    -> leaves with the gas phase, to the FIRE Z-scheme
-        co2_fixed = self.co2_rate * self.cue
-        co2_unfixed = self.co2_rate - co2_fixed
         #: Of the CO2 that is not fixed, the share that escapes to the
         #: atmosphere rather than being carried to the next unit. A modelling
         #: study attributes ~40% of the loss of inorganic carbon utilization
         #: to rising pH alone, so the bulk of the unfixed fraction outgasses.
         self.outgassing_share_of_unfixed = 0.60
+
+        # CO2 per kg of dry biomass, from a CARBON balance rather than a
+        # made-up ratio: dry algal biomass is ~50.5% carbon
+        # (ALGAE_COMPOSITION above), so fixing 1 kg of CO2 yields 1/1.85 =
+        # 0.54 kg of biomass. An earlier version of this block read
+        # `biomass_dry = co2_fixed * 1.8`, the ratio inverted, which inflated
+        # every downstream product by 3.4x.
+        co2_per_dry_biomass = ALGAE_COMPOSITION['C'] * (M_CO2 / M_C)
+        self.co2_per_dry_biomass = co2_per_dry_biomass
+
+        # --- THE DECLARED VOLUME NOW COMMANDS THE BIOMASS ---
+        #
+        # This block used to derive the biomass from the CO2 injection alone:
+        #
+        #     co2_fixed   = self.co2_rate * self.cue
+        #     biomass_dry = co2_fixed / co2_per_dry_biomass
+        #
+        # `self.volume` was stored by __init__ and never read again, so the
+        # declared 100 L carried 6.3230 kg/hr of dry biomass -- 1517.5
+        # g/L/day, against the 0.70 g/L/day that chlorella_flux.py prints for
+        # the same culture at the same commit, and against the 0.5-2.0
+        # g/L/day band that module records as measured. A factor of 2174.
+        # Nothing compared the two, because the one quantity that ties a
+        # productivity to a flow is the volume, and the volume was inert.
+        #
+        # The culture cannot exceed EITHER of two ceilings, so the biomass is
+        # the lesser of them and the block records which one binds:
+        #
+        #   GROWTH   the biology, from the repository's own bounded Chlorella
+        #            correlation, applied to THIS volume;
+        #   CARBON   the carbon actually delivered to the cells, itself the
+        #            lesser of what the sparger injects (times the measured
+        #            carbon utilization efficiency) and what kLa can transfer
+        #            across the gas-liquid interface in THIS volume -- the
+        #            kLa this block already computed and, until now, only
+        #            printed.
+        #
+        # At the design point growth binds by a wide margin, which is exactly
+        # why the omission survived: the carbon supply was never the active
+        # constraint, so a biomass read off the carbon supply was never
+        # checked against anything.
+        growth = self.growth_model.predict_biomass_yield(
+            reactor_volume_L=self.volume * 1000.0,
+            cell_density_g_L=self.cell_density_g_L)
+        self.growth_result = growth
+        #: Biological ceiling on dry biomass production, kg/s.
+        self.growth_limit_kg_s = growth['total_biomass_kg_day'] / 86400.0
+        #: Volumetric productivity the growth model gives, g/L/day. Reported
+        #: so the number this block obeys is visible next to its own output.
+        self.productivity_g_L_day = growth['productivity_g_L_day']
+
+        #: Mass-transfer ceiling on CO2 delivery, kg/s, from kLa and THIS
+        #: volume. kg CO2/s, not biomass.
+        self.co2_transfer_capacity_kg_s = _kla.co2_transfer_rate_kg_s(
+            self.kla_per_hour, self.volume,
+            co2_saturation_kg_m3=self.CO2_SATURATION_KG_M3)
+        #: CO2 that reaches the cells: what the sparger offers after the
+        #: carbon utilization efficiency, capped by what kLa can transfer.
+        self.co2_available_to_cells_kg_s = min(
+            self.co2_rate * self.cue, self.co2_transfer_capacity_kg_s)
+        #: Carbon ceiling on dry biomass production, kg/s.
+        self.carbon_limit_kg_s = (self.co2_available_to_cells_kg_s
+                                  / co2_per_dry_biomass)
+        #: True when kLa, rather than the injection rate, sets the carbon
+        #: ceiling. Reported because the two have very different remedies.
+        self.transfer_limits_carbon_supply = (
+            self.co2_transfer_capacity_kg_s < self.co2_rate * self.cue)
+
+        biomass_dry = min(self.growth_limit_kg_s, self.carbon_limit_kg_s)
+        #: Which ceiling the biomass is sitting on: 'GROWTH' or 'CARBON'. A
+        #: model that silently takes a minimum is as opaque as one that takes
+        #: the wrong branch.
+        self.binding_constraint = ('GROWTH'
+                                   if self.growth_limit_kg_s
+                                   <= self.carbon_limit_kg_s else 'CARBON')
+        #: How much headroom the non-binding ceiling has. A ratio near 1 means
+        #: the design is balanced; 292 means it is not.
+        self.constraint_headroom = (
+            max(self.growth_limit_kg_s, self.carbon_limit_kg_s)
+            / biomass_dry if biomass_dry > 0 else float('inf'))
+
+        # CO2 fixed now FOLLOWS the biomass, instead of setting it. The
+        # injection is unchanged, so everything the culture cannot use leaves
+        # as outgassing and exhaust and the carbon balance still closes.
+        co2_fixed = biomass_dry * co2_per_dry_biomass
+        co2_unfixed = self.co2_rate - co2_fixed
         co2_outgassed = co2_unfixed * self.outgassing_share_of_unfixed
         co2_exhaust = co2_unfixed - co2_outgassed
         self.co2_outgassed = co2_outgassed
         self.co2_fixed = co2_fixed
+        #: Fraction of the INJECTED CO2 that actually ends up in biomass. The
+        #: CUE is now a ceiling on delivery rather than the realised figure,
+        #: and at the design point the realised value is far below it.
+        self.realised_carbon_utilization = (co2_fixed / self.co2_rate
+                                            if self.co2_rate > 0 else 0.0)
 
-        # Biomass from a CARBON balance, not from a made-up ratio.
-        # The previous line was `biomass_dry = co2_fixed * 1.8`, i.e. 1.8 kg of
-        # dry biomass per kg of CO2. That is the ratio inverted: dry algal
-        # biomass is ~50.5% carbon (ALGAE_COMPOSITION above), so fixing 1 kg of
-        # CO2 yields 1/1.85 = 0.54 kg of biomass, not 1.8 kg. chlorella_flux.py
-        # states the correct figure (1.83 kg CO2 per kg biomass) in its own
-        # comments. The old factor inflated every downstream product by 3.4x.
-        co2_per_dry_biomass = ALGAE_COMPOSITION['C'] * (M_CO2 / M_C)
-        biomass_dry = co2_fixed / co2_per_dry_biomass
         biomass_wet = biomass_dry / (1.0 - ALGAE_COMPOSITION['moisture'])
-        self.co2_per_dry_biomass = co2_per_dry_biomass
 
         # Water actually needed to carry that biomass at 85% moisture.
         self.water_demand = biomass_wet * ALGAE_COMPOSITION['moisture']
@@ -636,6 +758,26 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     say(f"    Cylinder CO2 per kg dry:   {cylinder_per_kg:8.2f} kg/kg  "
         f"(stoichiometry alone needs "
         f"{_carbon.CO2_FIXED_PER_KG_DRY_BIOMASS:.2f})")
+
+    say("\n  \u2500\u2500 WHAT LIMITS THIS REACTOR \u2500\u2500")
+    say(f"    Declared working volume:   {water.volume * 1000.0:12.1f} L")
+    say(f"    Growth ceiling (biology):  "
+        f"{water.growth_limit_kg_s * 3600.0:12.6f} kg/hr dry")
+    say(f"    Carbon ceiling (supply):   "
+        f"{water.carbon_limit_kg_s * 3600.0:12.6f} kg/hr dry")
+    say(f"    BINDING CONSTRAINT:        {water.binding_constraint:>12s}  "
+        f"(the other has {water.constraint_headroom:.0f}x headroom)")
+    say(f"    Volumetric productivity:   "
+        f"{water.productivity_g_L_day:12.4f} g/L/day  "
+        f"(measured band {_chlorella.MEASURED_PRODUCTIVITY_MIN_G_L_DAY}-"
+        f"{_chlorella.MEASURED_PRODUCTIVITY_MAX_G_L_DAY})")
+    say("    The volume used to be stored and never read: this block")
+    say("    reported 1517.5 g/L/day in its declared 100 L, 2174x the")
+    say("    0.70 g/L/day its own growth correlation gives. Every stream")
+    say("    below fell by that factor when the volume was wired in.")
+    say(f"    Realised CO2 utilization:  "
+        f"{water.realised_carbon_utilization * 100:11.3f} %  "
+        f"(the CUE of {water.cue:.2f} is now a CEILING on delivery)")
 
     say("\n  \u2500\u2500 CO2 MASS TRANSFER \u2500\u2500")
     say(f"    Sparger regime:            {water.kla_regime:>12s}")

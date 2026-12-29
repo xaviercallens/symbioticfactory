@@ -385,12 +385,26 @@ def test_the_lighting_load_is_derived_from_the_photon_budget(flowsheet,
                   * carbon.specific_electricity()['total_kWh_per_kg'] * 1000.0)
 
     assert water.energy_in_W == pytest.approx(expected_W, rel=1e-9)
-    # 768,418 W at the old 0.70 fixation efficiency; 713,532 W at CUE 0.65,
-    # because less CO2 fixed means less biomass to light.
-    assert water.energy_in_W == pytest.approx(713531.5, rel=1e-3)
-    assert water.energy_in_W > 1000.0 * flowsheet.LEGACY_ASSERTED_PARASITIC_W
+    # 768,418 W at the old 0.70 fixation efficiency; 713,532 W at CUE 0.65;
+    # 328.3 W once the declared 100 L commands the biomass instead of the
+    # CO2 injection, because the load is per kg and the biomass fell 2174x.
+    assert water.energy_in_W == pytest.approx(328.28, rel=1e-3)
     assert water.specific_electricity_kWh_per_kg == pytest.approx(
         carbon.specific_electricity()['total_kWh_per_kg'])
+
+    # `energy_in_W > 1000 * LEGACY_ASSERTED_PARASITIC_W` stood here. It was
+    # calibrated on a biomass stream 2174x too large, and at the corrected
+    # scale the derived load is 1.64x the old 200 W assertion -- which would
+    # read as a vindication of that assertion and is nothing of the sort.
+    # The claim this test carries is that the load is DERIVED, and a derived
+    # load is proportional to the biomass it lights, which no asserted
+    # constant can be. That is a scale-free statement, so it is what is
+    # pinned: a reactor a tenth the size draws a tenth the power.
+    tenth = flowsheet.WATERCycloreactor(volume_m3=0.01, co2_rate_kg_s=0.005)
+    tenth.compute(freshwater_rate_kg_s=1.0, recycled_water_kg_s=1.0)
+    assert tenth.energy_in_W == pytest.approx(water.energy_in_W / 10.0,
+                                              rel=1e-9)
+    assert tenth.energy_in_W != flowsheet.LEGACY_ASSERTED_PARASITIC_W
 
 
 def test_the_old_asserted_load_is_kept_only_for_reporting(flowsheet):
@@ -414,10 +428,25 @@ def test_eroi_collapsed_and_the_gate_was_not_relaxed(flowsheet, carbon):
 
     water = flowsheet.WATERCycloreactor(volume_m3=0.1, co2_rate_kg_s=0.005)
     water.compute(1.0, 1.0)
-    understatement = water.energy_in_W / flowsheet.LEGACY_ASSERTED_PARASITIC_W
+    # The understatement is a statement about the biomass the flowsheet
+    # CLAIMED when the 200 W was asserted, so it is evaluated against that
+    # biomass -- 6.3230 kg/hr dry -- and not against today's stream. Dividing
+    # the current load by 200 W would now give 1.64, because the declared
+    # volume has since cut the biomass 2174x; that number says nothing about
+    # whether 200 W was ever defensible, and reading it as 'the assertion was
+    # nearly right' would be exactly backwards.
+    legacy_claimed_dry_kg_hr = 6.3230
+    load_for_claimed_biomass_W = (legacy_claimed_dry_kg_hr
+                                  * water.specific_electricity_kWh_per_kg
+                                  * 1000.0)
+    understatement = (load_for_claimed_biomass_W
+                      / flowsheet.LEGACY_ASSERTED_PARASITIC_W)
     assert understatement == pytest.approx(3568.0, rel=0.01)
     # 107x against the lighting load alone; 114x once the ethanol stream
-    # was also sized by catalyst mass (test_photocatalysis.py).
+    # was also sized by catalyst mass (test_photocatalysis.py). Unchanged by
+    # the volume correction: the EROI here is scale-invariant to the last
+    # digit, because every exported stream and the lighting load both scale
+    # with the biomass.
     assert 3.75 / eroi == pytest.approx(114.3, rel=0.02)
 
 
