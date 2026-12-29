@@ -15,7 +15,7 @@ scipy>=1.11.0
 
 # --- Utilities ---
 numpy>=1.26.0
-matplotlib>=3.8.0
+matplotlib>=3.11.2
 
 # --- Tests ---
 pytest>=8.0.0
