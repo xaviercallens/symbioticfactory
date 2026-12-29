@@ -1,10 +1,18 @@
 # 📊 SIMULATION REPORT — Symbiotic Factory Digital Twin v1.0
 
-**Generated:** 2026-02-22, physics corrected 2026-12-27  
-**Status:** ❌ **The design fails ALL FIVE gates `check_gates.py` measures**
-(systemic EROI, O:C recalcitrance, heat recovery, the net carbon balance, and
-shear decidability). **No gate passes. The design is not cleared for
-construction.**
+**Generated:** 2026-02-22, physics corrected 2026-12-27, gate count corrected 2026-12-29  
+**Status:** ❌ **The design fails ALL SIX gates `check_gates.py` measures**
+(systemic EROI, O:C recalcitrance, heat recovery, the net carbon balance,
+shear decidability, and char characterisation). **No gate passes. The design
+is not cleared for physical construction.**
+
+> [!WARNING]
+> **TO BE REVIEWED OR IMPROVED — parts of this document are stale.** It said
+> FIVE gates until 2026-12-29; `check_gates.py` measures six. Treat the gate
+> verdicts and the carbon figures below as current (they were re-measured),
+> and the **heat-exchanger section as stale against the code** — issue #21
+> tracks regenerating it. Where this document and `check_gates.py` disagree,
+> the code is right. Nothing here has been validated against a measurement.
 The numbers
 below were re-measured after the physics corrections; executing is not
 validating, so read [Known defects](#known-defects) before using any figure.
