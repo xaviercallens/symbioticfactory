@@ -1,6 +1,6 @@
 # 🔥 MECHANICAL PLAN: Module IV - FIRE
 **Designation:** Subcritical HTL Autoclave & Z-Scheme Fermenter  
-**Version:** 1.0.0 | **License:** CERN-OHL-S
+**Version:** 1.0.0 | **License:** MIT
 
 > ⚠️ **CRITICAL SAFETY WARNING:** THIS MODULE OPERATES AT EXTREME PRESSURES ($10-25 \text{ MPa}$ / $150-350 \text{ PSI}$). MECHANICAL FAILURE WILL RESULT IN A LETHAL BLEVE EXPLOSION. USE ONLY CERTIFIED COMPONENTS.
 

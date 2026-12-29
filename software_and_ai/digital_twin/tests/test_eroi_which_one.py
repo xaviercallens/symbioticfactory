@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — which systemic EROI the gate uses
 =====================================================
-License: GNU GPLv3
+License: MIT
 
 The twin reports two systemic EROIs and nothing in the code said which one the
 design gate is computed from, or why the other exists. These tests pin the
@@ -55,7 +55,7 @@ def test_both_models_import_the_same_definition():
 
 def test_the_two_measured_figures_are_recorded(eroi):
     assert eroi.MEASURED_FLOWSHEET_EROI == pytest.approx(0.0328, abs=0.0005)
-    assert eroi.MEASURED_MDO_EROI == pytest.approx(0.0372, abs=0.0005)
+    assert eroi.MEASURED_MDO_EROI == pytest.approx(0.0370, abs=0.0005)
 
 
 def test_the_mdo_parasitic_load_has_now_been_corrected(eroi):
@@ -71,9 +71,17 @@ def test_the_mdo_parasitic_load_has_now_been_corrected(eroi):
     """
     assert eroi.MDO_PARASITIC_IS_STILL_ASSERTED is False
     assert eroi.MDO_ASSERTED_PARASITIC_W == 200.0
-    assert eroi.MDO_DERIVED_LIGHTING_W > 800000.0
+    # 806,801 W until the MDO's kLa came from the correlation. That figure
+    # was the photon budget of a factory 9.9x too large, so the thresholds
+    # below are restated at the corrected scale. The CLAIM is unchanged and
+    # is still comfortably met: a declared 200 W cannot deliver the photons,
+    # and it is short by two to three orders of magnitude either way.
+    assert eroi.MDO_DERIVED_LIGHTING_W > 80000.0
     ratio = eroi.MDO_DERIVED_LIGHTING_W / eroi.MDO_ASSERTED_PARASITIC_W
-    assert ratio > 4000.0
+    assert ratio > 400.0
+    # Against the 50 W the LED array itself was declared at, which is the
+    # like-for-like comparison, it is three orders of magnitude.
+    assert eroi.MDO_DERIVED_LIGHTING_W / 50.0 > 1000.0
 
 
 def test_the_mdo_no_longer_declares_its_led_load_in_its_source():
@@ -117,16 +125,21 @@ def test_the_setpoints_differ_which_is_the_whole_reason(eroi):
         assert key in eroi.MDO_OPTIMAL_SETPOINTS
 
 
-def test_the_mdo_optimum_sits_on_two_of_three_bounds(eroi):
+def test_the_mdo_optimum_sits_on_all_three_bounds(eroi):
     """Which is why it is not a design, and the MDO says so itself.
 
-    Which two changed when the photocatalytic CO stream was sized:
-    led_frequency came off its lower bound and pyrolysis_temp went onto its
-    upper one. Two of three either way.
+    It was two of three. Correcting the MDO's kLa made it THREE of three:
+    with CO2 transfer binding, every exported stream and the lighting load
+    scale together, so the objective is flat in scale and led_frequency runs
+    to its upper bound to dilute the one load that does not scale -- the
+    asserted 150 W pump. This test asserts the count is not falling back to
+    two by accident; it is not a target, and three is worse than two.
     """
-    assert len(eroi.MDO_BOUNDARY_VARIABLES) == 2
+    assert len(eroi.MDO_BOUNDARY_VARIABLES) == 3
     assert 'htl_temp' in eroi.MDO_BOUNDARY_VARIABLES
     assert 'pyrolysis_temp' in eroi.MDO_BOUNDARY_VARIABLES
+    assert 'led_frequency' in eroi.MDO_BOUNDARY_VARIABLES
+    assert eroi.MDO_OPTIMAL_SETPOINTS['led_frequency_Hz'] == 100.0
     # htl_temp moved from its LOWER bound to its UPPER one when the parasitic
     # load was derived. Still pinned, and still not a design.
     assert eroi.MDO_OPTIMAL_SETPOINTS['htl_temp_C'] == 350.0

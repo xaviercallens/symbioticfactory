@@ -17,7 +17,7 @@
 * Treat every stress figure below as an intention, not a result.
 * ============================================================================
 * Module: 04_FIRE_Simulations / htl_autoclave_fea.comm
-* License: GNU GPLv3
+* License: MIT
 *
 * Finite Element Analysis of the 316L SS HTL Micro-Autoclave under
 * extreme subcritical conditions (250 bar internal, 320°C).

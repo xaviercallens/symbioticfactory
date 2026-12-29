@@ -84,6 +84,30 @@ Preferences phPrefs;
 sf_doser_t acidDoser;
 sf_doser_t baseDoser;
 
+// The latching dose interlock. See sf_dose_guard_t in control_logic.h.
+//
+// NOT TESTED ON HARDWARE. The guard's logic is exercised on the host; whether
+// SF_DOSE_MAX_UNRESPONSIVE doses is the right patience for YOUR vessel volume,
+// stirring and reagent strength is a question only a real vessel answers. Too
+// patient and it lets a runaway go on; too impatient and it locks out a slow
+// but working line. Start conservative and widen it with evidence.
+sf_dose_guard_t doseGuard;
+unsigned long lastPhReportMs = 0;
+
+// A 12-bit DS18B20 conversion takes up to 750 ms. With waitForConversion
+// disabled, requestTemperatures() returns at once and the result is collected
+// on a later pass; this is when the next result is due.
+#define SF_DS18B20_CONVERSION_MS 750u
+
+// The scratchpad power-on default. A DS18B20 asked for a result before it has
+// ever completed a conversion reports exactly 85.0 C -- a real value, inside
+// the valid range, that reads as a hot vessel.
+#define SF_DS18B20_POWERON_C 85.0f
+
+unsigned long tempConversionDueMs = 0;
+float lastReading = NAN;
+bool lastReadingOk = false;
+
 #define PH_DEADBAND 0.15
 
 static void loadPhCalibration() {
@@ -177,6 +201,19 @@ const char *thermalInterlockReason() {
     return sf_temp_fault_name(thermalInterlock.reason);
 }
 
+// True when currentTemp came from a conversion that actually succeeded.
+// currentTemp holds the LAST GOOD value after a probe failure, which is the
+// right behaviour for a display and the wrong thing to publish as live.
+bool tempIsFresh() { return lastReadingOk && sf_temperature_in_range(lastReading); }
+
+// The relay's actual commanded state, as opposed to the PID's request. These
+// differ whenever the interlock vetoes, whenever time proportioning is in the
+// off part of its window, and whenever the minimum dwell holds a state.
+bool heaterRelayIsOn() { return heaterRelay.on; }
+
+bool doseGuardLocked() { return sf_dose_guard_locked(&doseGuard); }
+const char *doseGuardReason() { return sf_dose_lock_name(doseGuard.reason); }
+
 void resetThermalInterlock() {
     Serial.printf("[FIRE] Thermal interlock reset (was %s). Check the vessel "
                   "and the probe before trusting this.\n",
@@ -187,6 +224,24 @@ void resetThermalInterlock() {
 void initFIREControllers() {
   sensors.begin();
   sensors.setResolution(12);
+  // Do NOT block the loop for the conversion.
+  //
+  // NOT TESTED ON HARDWARE: the ~0.67 Hz figure below is derived from the
+  // library's documented 750 ms conversion time and the structure of the loop,
+  // not measured on a board. Whether the delivered frequency is now actually
+  // 25 Hz needs a scope on the strip, and nothing here can tell you that.
+  //
+  // DallasTemperature defaults waitForConversion to true, and nothing here
+  // overrode it. A 12-bit conversion takes up to 750 ms, during which
+  // requestTemperatures() sits in a delay() inside this function -- which
+  // main.cpp calls in the SAME loop as processLEDPulsing(). The pulser is
+  // therefore invoked about 0.67 times a second, not the 25 Hz it is
+  // configured for, and because it toggles at most once per call the delivered
+  // optical frequency was ~0.67 Hz with the duty quantised to whole calls.
+  //
+  // With waitForConversion false, requestTemperatures() returns immediately
+  // and the result is collected on a later pass once the conversion is due.
+  sensors.setWaitForConversion(false);
 
   pinMode(HEATER_RELAY_PIN, OUTPUT);
   pinMode(ACID_PUMP_PIN, OUTPUT);
@@ -201,6 +256,9 @@ void initFIREControllers() {
   sf_interlock_init(&thermalInterlock);
   sf_doser_init(&acidDoser);
   sf_doser_init(&baseDoser);
+  sf_dose_guard_init(&doseGuard);
+  tempConversionDueMs = millis() + SF_DS18B20_CONVERSION_MS;
+  sensors.requestTemperatures();   // start the first one
 
   tempPID.SetMode(AUTOMATIC);
   // The output is a DUTY FRACTION for the time-proportioned relay, not a PWM
@@ -228,9 +286,27 @@ void processFIREControllers() {
   // ------------------------------------------------------------------
   // 1. Temperature: interlock FIRST, then the controller, then the veto.
   // ------------------------------------------------------------------
-  sensors.requestTemperatures();
-  float reading = sensors.getTempCByIndex(0);
-  bool readingOk = (reading != DEVICE_DISCONNECTED_C);
+  // Collect the conversion started on an earlier pass, and start the next one.
+  // Between conversions `reading` keeps its last value and readingOk stays as
+  // it was, so the interlock's own staleness timer -- not this function --
+  // decides when a gap has gone on too long.
+  if ((uint32_t)(now - tempConversionDueMs) < 0x80000000UL) {
+    float fresh = sensors.getTempCByIndex(0);
+    // DEVICE_DISCONNECTED_C is -127. The 85 C power-on scratchpad default is
+    // the other classic DS18B20 artefact: it is a REAL value the chip reports
+    // when it is asked for a result before it has ever completed a conversion,
+    // so it passes the range check and reads as a hot vessel. Treated as a
+    // failed reading unless the setpoint genuinely sits up there.
+    bool fault = (fresh == DEVICE_DISCONNECTED_C)
+                 || (fresh == SF_DS18B20_POWERON_C
+                     && (float)tempSetpoint < SF_DS18B20_POWERON_C - 5.0f);
+    lastReading = fresh;
+    lastReadingOk = !fault;
+    tempConversionDueMs = now + SF_DS18B20_CONVERSION_MS;
+    sensors.requestTemperatures();   // non-blocking; collected next time round
+  }
+  float reading = lastReading;
+  bool readingOk = lastReadingOk;
 
   bool heatingPermitted =
       sf_interlock_update(&thermalInterlock, reading, readingOk, now);
@@ -269,12 +345,32 @@ void processFIREControllers() {
   // ------------------------------------------------------------------
   // 2. pH: no calibration, no dosing.
   // ------------------------------------------------------------------
-  phCounts = analogRead(PH_SENSOR_PIN);
+  // The 32-sample average, on the CONTROL path and not only in calibration.
+  // A single analogRead on an ESP32 ADC carries several counts of noise, and
+  // the calibration this reading is compared against was built from
+  // readPhCountsAveraged(). Comparing one noisy sample to a 32-sample average
+  // is not a like-for-like comparison, and near the deadband edge the noise
+  // alone decides whether a dose fires.
+  phCounts = readPhCountsAveraged();
   currentPh = sf_ph_from_counts(&phCalibration, phCounts);
 
-  if (!phIsCalibrated()) {
+  // Is this reading fit to dose on? Calibration valid AND the raw counts
+  // plausible. Without the second test a disconnected probe reads pH 0 or 14 --
+  // both clamped into the accepted band by sf_ph_from_counts, both an
+  // unambiguous instruction to dose in one direction forever.
+  bool phTrustworthy = phIsCalibrated()
+                       && sf_ph_counts_plausible(&phCalibration, phCounts);
+
+  if (!phTrustworthy) {
     digitalWrite(ACID_PUMP_PIN, LOW);
     digitalWrite(BASE_PUMP_PIN, LOW);
+    if (phIsCalibrated() && now - lastPhReportMs >= 5000UL) {
+      lastPhReportMs = now;
+      Serial.printf("[FIRE] DOSING HELD — pH counts %ld are outside the "
+                    "plausible span for this calibration. Check the probe "
+                    "connector before trusting any pH on this unit.\n",
+                    (long)phCounts);
+    }
     return;
   }
 
@@ -283,16 +379,63 @@ void processFIREControllers() {
   bool wantBase = phOutput > PH_DEADBAND;
   bool wantAcid = phOutput < -PH_DEADBAND;
 
-  // Never both, whatever the controller says.
-  bool baseOn = sf_doser_update(&baseDoser, wantBase && !wantAcid, now);
-  bool acidOn = sf_doser_update(&acidDoser, wantAcid && !wantBase, now);
+  // The latching guard, BEFORE the doser. It stops the three ways this loop
+  // could dose forever that pacing cannot see: a railed probe, an empty
+  // reagent bottle, and an unreachable setpoint. Modelled on OpenCyclo's
+  // CO2Interlock -- latching, named reason, human-only reset.
+  bool allowAcid = false, allowBase = false;
+  bool dosingPermitted = sf_dose_guard_update(&doseGuard, currentPh,
+                                              phTrustworthy, wantAcid, wantBase,
+                                              &allowAcid, &allowBase, now);
+
+  if (!dosingPermitted) {
+    digitalWrite(ACID_PUMP_PIN, LOW);
+    digitalWrite(BASE_PUMP_PIN, LOW);
+    if (now - lastPhReportMs >= 5000UL) {
+      lastPhReportMs = now;
+      Serial.printf("[FIRE] DOSING LOCKED OFF — %s (pH %.2f, acid %lu / base "
+                    "%lu doses this window)%s\n",
+                    sf_dose_lock_name(doseGuard.reason), (double)currentPh,
+                    (unsigned long)doseGuard.acid_doses,
+                    (unsigned long)doseGuard.base_doses,
+                    doseGuard.locked ? " [LATCHED: send DOSERESET]" : "");
+    }
+    return;
+  }
+
+  // Never both, whatever the controller says. The guard has already latched
+  // if both were requested, so reaching here with both set is impossible;
+  // the belt-and-braces check stays because it costs nothing.
+  bool baseWasDosing = baseDoser.dosing;
+  bool acidWasDosing = acidDoser.dosing;
+  bool baseOn = sf_doser_update(&baseDoser, allowBase && !allowAcid, now);
+  bool acidOn = sf_doser_update(&acidDoser, allowAcid && !allowBase, now);
   if (baseOn && acidOn) {
     baseOn = acidOn = false;
+  }
+
+  // Count DELIVERED doses, on the rising edge only. A request the doser
+  // declines during its mixing dwell must not spend budget or patience.
+  if (baseOn && !baseWasDosing) {
+    sf_dose_guard_note_dose(&doseGuard, false);
+  }
+  if (acidOn && !acidWasDosing) {
+    sf_dose_guard_note_dose(&doseGuard, true);
   }
 
   // Pumps are switched, not PWM-ed: dose length does the metering.
   digitalWrite(BASE_PUMP_PIN, baseOn ? HIGH : LOW);
   digitalWrite(ACID_PUMP_PIN, acidOn ? HIGH : LOW);
+}
+
+// Clears the latched dose guard. Deliberately not called by any control path:
+// every lock reason means the probe, the reagent supply or the setpoint is
+// wrong, and re-arming without an answer repeats the event.
+void resetDoseGuard() {
+  Serial.printf("[FIRE] Dose guard reset (was %s). Check the probe, the "
+                "reagent lines and the setpoint before trusting this.\n",
+                sf_dose_lock_name(doseGuard.reason));
+  sf_dose_guard_reset(&doseGuard);
 }
 
 // AI hook to dynamically shift metabolism (e.g. from ethanol to acetate).

@@ -1,7 +1,7 @@
 /*
  * control_logic.h — the decisions the Symbiotic Factory firmware makes,
  * with none of the hardware it makes them about.
- * License: GNU GPLv3
+ * License: MIT
  *
  * Everything here is deliberately free of <Arduino.h>: no pins, no millis(),
  * no Serial, no floating hardware state. Timestamps and sensor readings come
@@ -159,9 +159,61 @@ static inline bool sf_ph_calibration_is_valid(const sf_ph_calibration_t *cal)
            slope <= SF_PH_MAX_COUNTS_PER_UNIT;
 }
 
+/* How far outside the calibrated span a reading may sit and still be believed.
+ *
+ * A two-point calibration pins counts at pH 4.01 and 6.86. Readings outside
+ * that span are ordinary -- a culture does drift past its buffers -- but a
+ * reading several spans away is not a pH, it is a disconnected probe or a dead
+ * ADC.
+ *
+ * Two spans either side. On the board this firmware is calibrated against --
+ * pH 4.01 at 2600 counts, pH 6.86 at 2100, so 500 counts for 2.85 pH units --
+ * that accepts roughly pH -1.7 to 12.6 and rejects both ADC rails. Three spans
+ * was tried first and is too generous: 3 x 500 either side of [2100, 2600]
+ * reaches 4100, which admits a railed-high 12-bit reading of 4095 as a
+ * perfectly good pH 0.00. The margin has to be wide enough not to narrow the
+ * measurement range and narrow enough to catch a rail; on a 12-bit ADC with a
+ * span this size, two is the number that does both. */
+#define SF_PH_COUNTS_PLAUSIBLE_SPANS 2
+
+/* True when `counts` could plausibly have come from a connected probe.
+ *
+ * This is the check that was missing. sf_ph_from_counts() clamps its RESULT to
+ * [0, 14], so a disconnected ADC reading 0 counts or full scale came out as a
+ * clean pH 0.00 or pH 14.00 -- both inside the band the doser accepts, and both
+ * an unambiguous instruction to dose in one direction forever. Clamping the
+ * output of a broken sensor into the valid range is the worst available
+ * behaviour: it converts "no reading" into "an extreme reading".
+ *
+ * Modelled on OpenCyclo's PHSensorBase contract, where a sensor raises
+ * SensorUnavailable rather than returning a fallback value, and CO2Interlock
+ * refuses to actuate on anything that is not trustworthy(). */
+static inline bool sf_ph_counts_plausible(const sf_ph_calibration_t *cal,
+                                          int32_t counts)
+{
+    int32_t span, lo, hi, margin;
+    if (!sf_ph_calibration_is_valid(cal)) {
+        return false;
+    }
+    span = cal->counts_low - cal->counts_high;
+    if (span < 0) {
+        span = -span;
+    }
+    margin = span * SF_PH_COUNTS_PLAUSIBLE_SPANS;
+    lo = (cal->counts_low < cal->counts_high) ? cal->counts_low
+                                             : cal->counts_high;
+    hi = (cal->counts_low < cal->counts_high) ? cal->counts_high
+                                             : cal->counts_low;
+    return counts >= (lo - margin) && counts <= (hi + margin);
+}
+
 /* Returns pH, or -1.0 when the calibration is not usable. The caller must
  * check sf_ph_calibration_is_valid() before actuating anything; the
- * out-of-band return is a second line of defence, not the first. */
+ * out-of-band return is a second line of defence, not the first.
+ *
+ * NOTE: a value returned here is NOT by itself fit to dose on. Check
+ * sf_ph_counts_plausible() on the raw counts as well -- the clamp below will
+ * happily turn a railed ADC into a confident pH 0.00 or pH 14.00. */
 static inline float sf_ph_from_counts(const sf_ph_calibration_t *cal,
                                       int32_t counts)
 {
@@ -360,8 +412,24 @@ static inline bool sf_interlock_update(sf_interlock_t *lk, float temp_c,
         if (now_ms - lk->last_good_ms >= SF_TEMP_STALE_MS) {
             if (!lk->tripped) {
                 lk->tripped = true;
-                lk->reason = reading_ok ? SF_TEMP_FAULT_STALE
-                                        : SF_TEMP_FAULT_RANGE;
+                /* Which fault this is, is decided by `reading_ok`, and these
+                 * two were the wrong way round against the enum's own comments.
+                 *
+                 * We reach here because (!reading_ok || !in_range), and only
+                 * after the stale timeout. So:
+                 *   reading_ok == true  -> the driver returned a value and the
+                 *                          VALUE is nonsense          -> RANGE
+                 *   reading_ok == false -> the driver failed, so there was no
+                 *                          successful conversion      -> STALE
+                 *
+                 * Inverted, every disconnected probe was reported as RANGE and
+                 * every nonsense reading as STALE -- which is exactly backwards
+                 * for whoever has to decide whether to re-seat a connector or
+                 * replace a sensor. The suite never asserted either code, and
+                 * sf_temp_fault_name() was the one function no test entered, so
+                 * nothing caught it. Both are asserted now. */
+                lk->reason = reading_ok ? SF_TEMP_FAULT_RANGE
+                                        : SF_TEMP_FAULT_STALE;
                 lk->tripped_at_ms = now_ms;
             }
         }
@@ -469,6 +537,302 @@ static inline bool sf_doser_update(sf_doser_t *d, bool want_dose,
         return true;
     }
     return false;
+}
+
+/* ---------------------------------------------------------------------- */
+/* LED PULSING — what the loop period has to be for a frequency to arrive   */
+/* ---------------------------------------------------------------------- */
+
+/* The pulser toggles the strip at most once per call, and a light/dark cycle
+ * is two toggles. So the loop must come round at least twice per cycle, or the
+ * configured frequency simply cannot be delivered however the pulser is
+ * written.
+ *
+ * This was the missing half of the earlier fix. sf_led_half_period_us() made
+ * the toggle interval correct, and the tests check the strip-write budget --
+ * but nothing modelled HOW OFTEN processLEDPulsing() is actually called. It
+ * shares a loop with processFIREControllers(), which blocked for up to 750 ms
+ * on a 12-bit DS18B20 conversion, so the real call rate was about 1.33 Hz and
+ * the delivered optical frequency about 0.67 Hz against a configured 25 Hz --
+ * a factor of 37, invisible to every test in the suite.
+ *
+ * These are pure functions so the relationship can be asserted on the host. */
+
+/* The longest loop period, in microseconds, that can still deliver `hz`.
+ * Returns 0 when `hz` is not a frequency at all.
+ *
+ * Note that sf_led_half_period_us() CLAMPS an out-of-band hz into
+ * [SF_LED_MIN_HZ, SF_LED_MAX_HZ], which is the right behaviour for the pulser
+ * -- a nonsense setpoint becomes the slowest safe blink rather than a division
+ * by zero -- but the wrong behaviour for a question about deliverability. "How
+ * fast must the loop be to deliver 0 Hz" has no answer, and answering it with
+ * the clamped value would quietly say "20 ms", which is a lie about a
+ * frequency nobody asked for. */
+static inline uint32_t sf_led_max_loop_period_us(float hz)
+{
+    /* NaN fails both comparisons, which is the intended answer. */
+    if (!(hz >= SF_LED_MIN_HZ) || !(hz <= SF_LED_MAX_HZ)) {
+        return 0u;
+    }
+    return sf_led_half_period_us(hz);
+}
+
+/* Can a loop of this period deliver this frequency at all? */
+static inline bool sf_led_frequency_deliverable(float hz,
+                                                uint32_t loop_period_us)
+{
+    uint32_t need = sf_led_max_loop_period_us(hz);
+    if (need == 0u) {
+        return false;
+    }
+    return loop_period_us <= need;
+}
+
+/* The frequency a loop of this period actually delivers when asked for `hz`.
+ *
+ * Returns `hz` when the loop is fast enough. When it is not, the toggle rate
+ * is limited by the call rate: one toggle per call, two toggles per cycle. */
+static inline float sf_led_delivered_hz(float hz, uint32_t loop_period_us)
+{
+    if (hz <= 0.0f || loop_period_us == 0u) {
+        return 0.0f;
+    }
+    if (sf_led_frequency_deliverable(hz, loop_period_us)) {
+        return hz;
+    }
+    return 1000000.0f / (2.0f * (float)loop_period_us);
+}
+
+/* ---------------------------------------------------------------------- */
+/* DOSE GUARD — a latching interlock over the doser                        */
+/* ---------------------------------------------------------------------- */
+
+/* The doser above paces doses: fixed length, separated by a mixing dwell. That
+ * stops it overshooting. It does not stop it dosing forever.
+ *
+ * Three ways this firmware could dose without end, none of which the pacing
+ * logic can see:
+ *
+ *   1. A disconnected probe reads pH 0 or 14 (see sf_ph_counts_plausible).
+ *      Both are inside the accepted band and both demand one direction.
+ *   2. An empty reagent bottle, a blocked line or a failed pump. The
+ *      controller asks, nothing arrives, pH does not move, it asks again.
+ *   3. A setpoint outside what the chemistry can reach. Same shape.
+ *
+ * In all three the symptom is identical and benign-looking: correctly paced
+ * doses, one every dwell, indefinitely. The vessel fills with acid or base.
+ *
+ * This guard is modelled on OpenCyclo's CO2Interlock, which solved the same
+ * problem better than this firmware did: it latches, it names the condition
+ * that tripped it, it refuses to actuate on a reading that is not
+ * trustworthy(), and only a human calls reset(). The one thing added here is a
+ * response test -- OpenCyclo bounds the valve by time, which is the right
+ * answer for a gas, but a peristaltic pump needs to be asked whether anything
+ * it did had any effect.
+ */
+
+/* Doses allowed in one budget window, per direction. At SF_DOSE_DWELL_MS of
+ * 30 s this is 20 minutes of continuous dosing in one direction, which is far
+ * more than any real correction needs and far less than an unattended night. */
+#define SF_DOSE_BUDGET 40u
+#define SF_DOSE_BUDGET_WINDOW_MS 3600000u   /* one hour */
+
+/* Consecutive doses in one direction that may pass without the pH moving
+ * SF_DOSE_RESPONSE_PH towards the setpoint. Eight doses is four minutes of
+ * dwell -- long past when a working reagent line shows at the probe. */
+#define SF_DOSE_MAX_UNRESPONSIVE 8u
+#define SF_DOSE_RESPONSE_PH 0.05f
+
+typedef enum {
+    SF_DOSE_OK = 0,
+    SF_DOSE_LOCK_UNTRUSTWORTHY, /* reading not fit to dose on */
+    SF_DOSE_LOCK_BUDGET,        /* cumulative budget spent */
+    SF_DOSE_LOCK_UNRESPONSIVE,  /* dosing, no pH response */
+    SF_DOSE_LOCK_BOTH_WANTED    /* controller asked for acid and base at once */
+} sf_dose_lock_t;
+
+typedef struct {
+    bool locked;                 /* latched; only sf_dose_guard_reset clears it */
+    sf_dose_lock_t reason;
+    uint32_t locked_at_ms;
+
+    /* Cumulative budget, per direction. */
+    uint32_t acid_doses;
+    uint32_t base_doses;
+    uint32_t window_started_ms;
+    bool window_started;
+
+    /* Response tracking for the current streak. */
+    uint32_t streak_len;
+    bool streak_is_acid;
+    bool streak_open;
+    float streak_start_ph;
+} sf_dose_guard_t;
+
+static inline void sf_dose_guard_init(sf_dose_guard_t *g)
+{
+    g->locked = false;
+    g->reason = SF_DOSE_OK;
+    g->locked_at_ms = 0u;
+    g->acid_doses = 0u;
+    g->base_doses = 0u;
+    g->window_started_ms = 0u;
+    g->window_started = false;
+    g->streak_len = 0u;
+    g->streak_is_acid = false;
+    g->streak_open = false;
+    g->streak_start_ph = 0.0f;
+}
+
+/* Deliberately the only way out, and deliberately not called by any control
+ * path. Every lock reason means the probe, the reagent supply or the setpoint
+ * is wrong; re-arming without an answer just repeats the event. */
+static inline void sf_dose_guard_reset(sf_dose_guard_t *g)
+{
+    sf_dose_guard_init(g);
+}
+
+static inline bool sf_dose_guard_locked(const sf_dose_guard_t *g)
+{
+    return g->locked;
+}
+
+static inline const char *sf_dose_lock_name(sf_dose_lock_t r)
+{
+    switch (r) {
+    case SF_DOSE_OK:                 return "OK";
+    case SF_DOSE_LOCK_UNTRUSTWORTHY: return "UNTRUSTWORTHY_READING";
+    case SF_DOSE_LOCK_BUDGET:        return "DOSE_BUDGET_SPENT";
+    case SF_DOSE_LOCK_UNRESPONSIVE:  return "NO_PH_RESPONSE";
+    case SF_DOSE_LOCK_BOTH_WANTED:   return "ACID_AND_BASE_REQUESTED";
+    }
+    return "UNKNOWN";
+}
+
+static inline void sf_dose_guard_trip(sf_dose_guard_t *g, sf_dose_lock_t r,
+                                      uint32_t now_ms)
+{
+    if (!g->locked) {
+        g->locked = true;
+        g->reason = r;
+        g->locked_at_ms = now_ms;
+    }
+}
+
+/* Call once per control cycle, BEFORE the doser.
+ *
+ * `ph_trustworthy` is the caller's verdict on the reading: calibration valid
+ * AND raw counts plausible. `want_acid` / `want_base` are the controller's
+ * requests. Writes the permitted requests back through the two out pointers.
+ *
+ * Returns true when dosing is permitted at all. Once it returns false it keeps
+ * returning false until sf_dose_guard_reset() is called by a human. */
+static inline bool sf_dose_guard_update(sf_dose_guard_t *g, float ph,
+                                        bool ph_trustworthy,
+                                        bool want_acid, bool want_base,
+                                        bool *allow_acid, bool *allow_base,
+                                        uint32_t now_ms)
+{
+    *allow_acid = false;
+    *allow_base = false;
+
+    if (!g->window_started) {
+        g->window_started = true;
+        g->window_started_ms = now_ms;
+    }
+
+    if (g->locked) {
+        return false;
+    }
+
+    /* Asking for both at once is not a tie to be broken, it is a controller
+     * fault. The old code silently resolved it with `wantBase && !wantAcid`,
+     * so the bug it indicates could persist unseen. */
+    if (want_acid && want_base) {
+        sf_dose_guard_trip(g, SF_DOSE_LOCK_BOTH_WANTED, now_ms);
+        return false;
+    }
+
+    /* Nothing is dosed on a reading we do not believe. Not a clamped value,
+     * not a last-good value, nothing. */
+    if (!ph_trustworthy) {
+        if (want_acid || want_base) {
+            sf_dose_guard_trip(g, SF_DOSE_LOCK_UNTRUSTWORTHY, now_ms);
+        }
+        return false;
+    }
+
+    /* Budget window rolls over. Unsigned subtraction, so a millis() wrap is
+     * handled the same way as everywhere else in this file. */
+    if (now_ms - g->window_started_ms >= SF_DOSE_BUDGET_WINDOW_MS) {
+        g->window_started_ms = now_ms;
+        g->acid_doses = 0u;
+        g->base_doses = 0u;
+    }
+
+    if (!want_acid && !want_base) {
+        /* At setpoint: the streak is over and the reagent line is vindicated. */
+        g->streak_open = false;
+        g->streak_len = 0u;
+        return true;
+    }
+
+    /* Open or continue a streak. Direction change means the last direction
+     * worked, so the count starts again. */
+    if (!g->streak_open || g->streak_is_acid != want_acid) {
+        g->streak_open = true;
+        g->streak_is_acid = want_acid;
+        g->streak_len = 0u;
+        g->streak_start_ph = ph;
+    }
+
+    /* Has the pH moved the right way since the streak began? Acid lowers it,
+     * base raises it. */
+    {
+        float moved = want_acid ? (g->streak_start_ph - ph)
+                                : (ph - g->streak_start_ph);
+        if (moved >= SF_DOSE_RESPONSE_PH) {
+            /* It is working. Reset the patience counter and re-baseline. */
+            g->streak_len = 0u;
+            g->streak_start_ph = ph;
+        }
+    }
+
+    if (g->streak_len >= SF_DOSE_MAX_UNRESPONSIVE) {
+        sf_dose_guard_trip(g, SF_DOSE_LOCK_UNRESPONSIVE, now_ms);
+        return false;
+    }
+
+    if ((want_acid && g->acid_doses >= SF_DOSE_BUDGET) ||
+        (want_base && g->base_doses >= SF_DOSE_BUDGET)) {
+        sf_dose_guard_trip(g, SF_DOSE_LOCK_BUDGET, now_ms);
+        return false;
+    }
+
+    *allow_acid = want_acid;
+    *allow_base = want_base;
+    return true;
+}
+
+/* Call when a dose actually STARTS flowing, i.e. when sf_doser_update() has
+ * just returned true on a rising edge. The guard counts delivered doses, not
+ * requests: a request the doser declines during its dwell must not spend
+ * budget or patience. */
+static inline void sf_dose_guard_note_dose(sf_dose_guard_t *g, bool was_acid)
+{
+    if (was_acid) {
+        if (g->acid_doses < 0xFFFFFFFFu) {
+            g->acid_doses++;
+        }
+    } else {
+        if (g->base_doses < 0xFFFFFFFFu) {
+            g->base_doses++;
+        }
+    }
+    if (g->streak_open && g->streak_is_acid == was_acid
+        && g->streak_len < 0xFFFFFFFFu) {
+        g->streak_len++;
+    }
 }
 
 #endif /* SF_CONTROL_LOGIC_H */

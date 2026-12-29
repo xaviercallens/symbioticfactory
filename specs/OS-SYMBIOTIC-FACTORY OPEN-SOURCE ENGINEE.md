@@ -4,7 +4,7 @@ OS-SYMBIOTIC-FACTORY OPEN-SOURCE ENGINEERING BLUEPRINT (v1.0.0)
 
 **Release Status:** Deployed for Global Peer Review & Planetary Scale-Up
 
-**License:** CERN Open Hardware License (CERN-OHL-S) / GNU GPLv3
+**License:** MIT (see `LICENSE`)
 
 **Target Audience:** Hardware Hackers, Chemical Engineers, Synthetic Biologists, Industrial Architects, Maker Communities.
 

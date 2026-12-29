@@ -2,7 +2,7 @@
 Symbiotic Factory Digital Twin — HTL Subcritical Thermodynamics
 ===============================================================
 Module: 04_FIRE_Simulations / htl_subcritical.py
-License: GNU GPLv3
+License: MIT
 
 Thermodynamics of subcritical water during Hydrothermal Liquefaction (HTL):
 

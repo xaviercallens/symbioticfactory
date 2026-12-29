@@ -1,7 +1,7 @@
 /*
   Symbiotic Factory - Module I (SUN)
   Hardware: Parametric Interfacial Solar Steam Generator (ISSG) Housing
-  License: CERN-OHL-S
+  License: MIT
   
   Description:
   This OpenSCAD script generates a customizable housing for the Plasmonic Biochar Sponge.

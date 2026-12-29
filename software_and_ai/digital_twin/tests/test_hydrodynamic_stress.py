@@ -1,7 +1,7 @@
 """
 Symbiotic Factory — hydrodynamic stress tests
 =============================================
-License: GNU GPLv3
+License: MIT
 
 Pins the replacement of the 50 Pa lysis threshold by the Kolmogorov length:
 

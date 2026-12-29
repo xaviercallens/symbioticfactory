@@ -2,7 +2,7 @@
 Symbiotic Factory — Heat Exchanger (ε-NTU on a computed U)
 ==========================================================
 Module: 04_FIRE_Simulations / heat_exchanger_model.py
-License: GNU GPLv3
+License: MIT
 
 Counter-current tube-in-tube economiser recovering heat from the outgoing
 ~300 °C HTL product stream into the incoming ~25 °C wet algal slurry.
