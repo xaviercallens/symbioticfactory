@@ -320,7 +320,7 @@ def run_pyrolysis_simulation():
     print("  SYMBIOTIC FACTORY DIGITAL TWIN — Pyrolysis Kinetics (TERRE)")
     print("=" * 70)
     print(f"  Hold Time:                {hold_time:.1f} hours")
-    print(f"  Feedstock of the curve:   LIGNOCELLULOSIC (fitted to nothing)")
+    print("  Feedstock of the curve:   LIGNOCELLULOSIC (fitted to nothing)")
     print(f"  Min Temp for O:C < 0.2:   {min_temp_for_pac:.0f} °C  "
           f"<- on that curve only")
     print(f"  O:C at 500°C:             {oc_ratio(500, hold_time):.3f}")
