@@ -746,7 +746,11 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
     say(f"    CO2 injected:              "
         f"{water.co2_rate * 3600:8.4f} kg/hr  (the cylinder)")
     say(f"    \u2192 fixed into biomass:      "
-        f"{water.co2_fixed * 3600:8.4f} kg/hr  ({water.cue * 100:.0f}%)")
+        f"{water.co2_fixed * 3600:8.4f} kg/hr  "
+        f"({water.realised_carbon_utilization * 100:.3f}%, NOT the "
+        f"{water.cue * 100:.0f}% CUE: the culture")
+    say(f"                                               cannot use what the "
+        f"CUE delivers)")
     say(f"    \u2192 outgassed to air:        "
         f"{water.co2_outgassed * 3600:8.4f} kg/hr  "
         f"({water.co2_outgassed / water.co2_rate * 100:.0f}%, lost before "
@@ -831,7 +835,7 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
         f"{water.specific_electricity_kWh_per_kg:12.1f} kWh/kg dry "
         f"(energy_carbon.py)")
     say(f"    Parasitic load, derived:   {water.energy_in_W:12.1f} W "
-        f"(for {biomass_dry*3600:.2f} kg/hr dry)")
+        f"(for {biomass_dry*3600:.6f} kg/hr dry)")
     say(f"    Previously ASSERTED:       {legacy_declared_W:12.1f} W "
         f"(150 W pump + 50 W LEDs)")
     if water.light_source == 'SOLAR_DAYLIGHT':
@@ -842,9 +846,25 @@ def run_master_flowsheet(heat_recovery_fraction=None, verbose=True):
         say("       this twin. Treat the EROI below as unsupported, not as "
             "an improvement.")
     elif legacy_declared_W > 0:
+        # The ratio of the CURRENT load to the legacy 200 W is now about 1.6,
+        # and printing it would read as a 200 W assertion that was nearly
+        # right. It was not: a constant cannot be a photon budget, and the
+        # biomass has since fallen 2174x. The understatement is stated at the
+        # biomass this flowsheet CLAIMED while the 200 W stood beside it.
+        legacy_claimed_dry_kg_hr = 6.3230
+        understated = (legacy_claimed_dry_kg_hr
+                       * water.specific_electricity_kWh_per_kg * 1000.0
+                       / legacy_declared_W)
         say(f"    \u2705 fixed: the old figure was understated "
-            f"{required_W/legacy_declared_W:.0f}x; EROI fell from the 3.75 it "
-            f"inflated")
+            f"{understated:.0f}x for the "
+            f"{legacy_claimed_dry_kg_hr:.4f} kg/hr dry this block then")
+        say(f"       claimed; EROI fell from the 3.75 it inflated. At today's "
+            f"{biomass_dry*3600:.6f} kg/hr")
+        say(f"       the derived load is only "
+            f"{water.energy_in_W/legacy_declared_W:.1f}x the old 200 W, which "
+            f"vindicates nothing:")
+        say("       the load is per kg, and the reactor is 2174x smaller "
+            "than it claimed.")
     say(f"  Bio-Crude Output:      {fire.mass_out['biocrude']*3600:.4f} kg/hr")
     say(f"  Ethanol Output:        {fire.mass_out['ethanol']*3600:.4f} kg/hr")
     worst = max(abs(v) for v in residuals.values())
