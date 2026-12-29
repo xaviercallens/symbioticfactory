@@ -3,7 +3,7 @@
 # Install with: pip install -r requirements.txt
 
 # --- Plant-wide optimization (really used) ---
-openmdao>=3.27.0          # NASA Glenn - Multidisciplinary Design Optimization
+openmdao>=3.46.0          # NASA Glenn - Multidisciplinary Design Optimization
 
 # --- Stiff ODE integration (really used) ---
 # twin/integrate.py imports scipy.integrate.solve_ivp. The closed-batch
