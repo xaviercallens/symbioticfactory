@@ -18,7 +18,7 @@ numpy>=1.26.0
 matplotlib>=3.8.0
 
 # --- Tests ---
-pytest>=8.0.0
+pytest>=9.2.0
 
 # --- Test-only, for verifying water_dielectric.py against the reference ---
 # Needed by the cross-check test ONLY. Not a runtime dependency: the twin
