@@ -27,16 +27,22 @@ The formula gives a C-molar mass of 24.961 g/C-mol and so a carbon mass
 fraction of 0.48119, i.e. 1.7631 kg CO2 fixed per kg of dry biomass.
 
 `00_Orchestrator/energy_carbon.py`, `05_WETWARE_Simulations/chlorella_flux.py`
-and `00_Orchestrator/idaes_master_flowsheet.py` all use 0.505 and 1.83
+and `00_Orchestrator/idaes_master_flowsheet.py` all use 0.505 and so 1.8504
 kg CO2/kg instead. 0.505 is a reasonable generic figure for algal biomass;
 0.48119 is what THIS organism's published formula gives. The two differ by
-3.66%, with the generic figure the more optimistic of the pair.
+4.95%, with the generic figure the more optimistic of the pair.
 
-This module does NOT change those three. Rewriting a constant three modules
-share, in a change about light-limited growth, would mix two questions. It
-exposes both, names the gap, and `tests/test_conservation.py` pins it so the
-disagreement cannot drift unnoticed. Closing it is a separate change, and the
-right direction is to derive 1.83 from a formula rather than to assert it.
+Those three asserted a rounded 1.83 until 2026-12-29 and now DERIVE 1.8504
+from 0.505 x 44.01/12.011, which is what their own comments always claimed to
+compute. That closed the rounding, not the gap: the disagreement below is
+about the carbon FRACTION, 0.505 against 0.48119, and only a CHNS analysis of
+this culture can settle it. `tests/test_conservation.py` pins the gap so it
+cannot drift unnoticed.
+
+TO BE REVIEWED OR IMPROVED: which of the two fractions a carbon balance
+should use is undecided, and the choice moves every CO2 figure in the twin
+by ~5%. The measurement that decides it is an elemental analysis of a dried
+sample of this culture; nobody has run one.
 
 Every balance in `twin/` is carbon-closed against whichever fraction it is
 given; none of them depends on the choice being 0.48119.
@@ -64,8 +70,9 @@ M_CO2 = 44.009
 LEGACY_CARBON_MASS_FRACTION = 0.505
 
 #: kg CO2 per kg dry biomass that follows from LEGACY_CARBON_MASS_FRACTION;
-#: this is energy_carbon.CO2_FIXED_PER_KG_DRY_BIOMASS.
-LEGACY_CO2_FIXED_KG_PER_KG = 1.83
+#: this is energy_carbon.CO2_FIXED_PER_KG_DRY_BIOMASS. Derived, so that the
+#: comparison cannot drift from the constant it compares against.
+LEGACY_CO2_FIXED_KG_PER_KG = LEGACY_CARBON_MASS_FRACTION * 44.01 / 12.011
 
 
 @dataclass(frozen=True)

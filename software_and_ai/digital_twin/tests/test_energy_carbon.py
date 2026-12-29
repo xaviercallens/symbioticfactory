@@ -146,7 +146,7 @@ def test_every_named_scenario_is_a_net_source(carbon):
 def test_french_production_grid_emits_1_1_to_1_5_times_what_it_fixes(carbon):
     result = carbon.carbon_balance(
         carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION'])
-    assert result['co2_fixed_kg_per_kg'] == pytest.approx(1.83)
+    assert result['co2_fixed_kg_per_kg'] == pytest.approx(1.8504, abs=1e-4)
     assert 2.0 <= result['co2_emitted_kg_per_kg'] <= 2.7
     assert 1.1 <= result['emitted_over_fixed'] <= 1.5
 
@@ -172,7 +172,7 @@ def test_emissions_are_linear_in_grid_intensity(carbon):
 def test_zero_carbon_grid_fixes_exactly_the_stoichiometric_amount(carbon):
     result = carbon.carbon_balance(0.0)
     assert result['co2_emitted_kg_per_kg'] == pytest.approx(0.0)
-    assert result['net_co2_kg_per_kg'] == pytest.approx(-1.83)
+    assert result['net_co2_kg_per_kg'] == pytest.approx(-1.8504, abs=1e-4)
 
 
 def test_negative_grid_intensity_is_rejected(carbon):
@@ -195,11 +195,11 @@ def test_break_even_is_where_the_balance_crosses_zero(carbon):
 
 
 def test_break_even_is_around_the_published_figure(carbon):
-    """~18 gCO2e/kWh at ~100 kWh/kg; 16.2 at this module's 112.8 kWh/kg."""
-    assert carbon.break_even_grid_intensity() == pytest.approx(16.2, abs=0.2)
+    """~18.5 gCO2e/kWh at ~100 kWh/kg; 16.4 at this module's 112.8 kWh/kg."""
+    assert carbon.break_even_grid_intensity() == pytest.approx(16.4, abs=0.2)
     at_100 = carbon.break_even_grid_intensity(carbon.LightingParameters(
         auxiliary_load_factor=1.152))
-    assert at_100 == pytest.approx(18.0, abs=0.5)
+    assert at_100 == pytest.approx(18.5, abs=0.5)
 
 
 def test_no_real_grid_and_no_dedicated_pv_reaches_break_even(carbon):
@@ -277,14 +277,14 @@ def test_the_gap_to_a_sink_is_an_electricity_target_not_a_grid_argument(
         carbon):
     """How far the default reactor is from flipping, on the French grid.
 
-    93.4 kWh/kg is allowed; 112.8 is drawn. A 17% cut closes it. This is the
+    94.4 kWh/kg is allowed; 112.8 is drawn. A 16% cut closes it. This is the
     actionable version of the verdict and the reason the two levers are kept
     separate in LightingParameters.
     """
     grid = carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION']
     allowed = carbon.max_electricity_for_sink(grid)
     drawn = carbon.specific_electricity()['total_kWh_per_kg']
-    assert allowed == pytest.approx(93.4, abs=0.5)
+    assert allowed == pytest.approx(94.4, abs=0.5)
     assert drawn > allowed
     assert 0.10 <= (1.0 - allowed / drawn) <= 0.25
 
@@ -311,7 +311,7 @@ def test_fixed_and_sequestered_are_separate_and_sequestered_is_far_smaller(
         biomass_dry_kg_s=1.0 / 3600.0,      # 1 kg/hr dry
         biochar_kg_s=0.05 / 3600.0,         # 50 g/hr of biochar
         grid_intensity_gCO2e_per_kWh=19.6)
-    assert result['co2_fixed_kg_hr'] == pytest.approx(1.83)
+    assert result['co2_fixed_kg_hr'] == pytest.approx(1.8504, abs=1e-4)
     # 0.05 kg char x 0.75 C x 3.664 = 0.1374 kg CO2 gross, x 0.5 permanence.
     assert result['co2_sequestered_gross_kg_hr'] == pytest.approx(0.1374,
                                                                   abs=1e-3)
@@ -475,7 +475,7 @@ def test_carbon_gate_is_added_and_fails(gates):
     measured = gates.measure()
     assert measured['net_co2_kg_per_kg'] == pytest.approx(0.38, abs=0.02)
     assert measured['grid_intensity_gCO2e_per_kWh'] == pytest.approx(19.6)
-    assert measured['break_even_gCO2e_per_kWh'] == pytest.approx(16.2, abs=0.2)
+    assert measured['break_even_gCO2e_per_kWh'] == pytest.approx(16.4, abs=0.2)
 
     evaluated = gates.evaluate(measured)
     carbon_gates = [g for g in evaluated if 'Net CO2' in g[0]]
@@ -569,11 +569,11 @@ def test_the_unbuildable_band_is_flagged_not_hidden(carbon):
 
 
 def test_the_headline_french_figures_are_reproduced(carbon):
-    """93.4 kWh/kg allowed against 112.8 drawn: a 17% cut."""
+    """94.4 kWh/kg allowed against 112.8 drawn: a 16% cut."""
     grid = carbon.GRID_SCENARIOS['FR_RTE_2025_PRODUCTION']
     allowed = carbon.max_electricity_for_sink(grid)
     drawn = carbon.specific_electricity()['total_kWh_per_kg']
-    assert allowed == pytest.approx(93.4, abs=0.5)
+    assert allowed == pytest.approx(94.4, abs=0.5)
     assert drawn == pytest.approx(112.8, abs=0.5)
     assert (1.0 - allowed / drawn) == pytest.approx(0.17, abs=0.01)
 
@@ -627,6 +627,6 @@ def test_combinations_that_flip_refuses_an_unknown_grid(carbon):
 def test_the_report_states_the_cut_each_grid_needs(carbon):
     report = carbon.format_sensitivity_report()
     assert "NOT applied" in report
-    assert "17% cut" in report
+    assert "16% cut" in report
     assert "92% cut" in report
     assert "0 of 27 buildable combinations flip the sign" in report

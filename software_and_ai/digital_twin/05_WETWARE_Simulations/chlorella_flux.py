@@ -213,8 +213,13 @@ class ChlorellaPhotosynthesisModel:
         productivity = effective_mu * cell_density_g_L * 24  # g/L/day
         total_daily = productivity * reactor_volume_L / 1000  # kg/day
 
-        # CO2 consumption (stoichiometric: ~1.83 kg CO2 per kg biomass)
-        co2_consumed = total_daily * 1.83
+        # CO2 consumption, DERIVED and not asserted: dry algal biomass is
+        # ~50.5% carbon, so 0.505 x 44.01/12.011 = 1.8504 kg CO2 per kg of dry
+        # biomass. This read a hardcoded 1.83 until 2026-12-29 -- the same
+        # derivation rounded down. idaes_master_flowsheet.py and
+        # factory_mdo_model.py already computed it; this module now agrees
+        # with them instead of asserting a rounded copy.
+        co2_consumed = total_daily * (0.505 * 44.01 / 12.011)
 
         # O2 production (stoichiometric: ~1.37 kg O2 per kg biomass)
         o2_produced = total_daily * 1.37

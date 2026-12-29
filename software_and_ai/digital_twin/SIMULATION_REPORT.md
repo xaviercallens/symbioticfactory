@@ -294,8 +294,8 @@ corrections:
   repository.
 
 * The **net carbon balance fails**: on RTE's 19.6 gCO2e/kWh the LED
-  photobioreactor emits 2.21 kg CO2e to fix 1.83 kg, a net **source** of
-  +0.38 kg per kg of dry biomass (1.21x). See below.
+  photobioreactor emits 2.21 kg CO2e to fix 1.8504 kg, a net **source** of
+  +0.36 kg per kg of dry biomass (1.19x). See below.
 
 * The **shear question is undecidable** and the 50 Pa threshold behind the
   "no shear problem" claim has no source for this organism. At the stated
@@ -312,7 +312,7 @@ corrections:
 |---|---|---|---|
 | 1 | µ_max = 0.35 /hr (1.98 h doubling), × up to 3 for flashing light | µ_max = 0.4 /d, a parameter, × a cardinal-temperature term, clipped; a guard rejects any doubling under 10 h | Productivity **42 → 0.70 g/L/day**, inside the measured 0.5–2 band. LED frequency now changes **nothing** at all, so the 25 Hz setpoint has no support left |
 | 2 | `kla = 0.05  # 1/s` (= 180 /h), constant in gas flow | kLa(Ug) in **1/h**, plateau above Ug ≈ 4.2 × 10⁻³ m/s, capped at 150 /h; per-second values refused | **10.86 /h** at the design geometry. Ten times the gas past the plateau changes it by 0% |
-| 3 | `fixation_eff = 0.70`, no source, no complement | CUE = 0.65 (measured 0.5–0.8) + an explicit **outgassing stream** | Cylinder needs **2.85 kg CO₂ per kg dry** against 1.83 stoichiometric — a 56% overhead. EROI 0.0375 → 0.0352 |
+| 3 | `fixation_eff = 0.70`, no source, no complement | CUE = 0.65 (measured 0.5–0.8) + an explicit **outgassing stream** | Cylinder needs **2.85 kg CO₂ per kg dry** against 1.8504 stoichiometric — a 54% overhead. EROI 0.0375 → 0.0352 |
 | 4 | One 50 Pa lysis threshold | Kolmogorov length vs trichome geometry; **no verdict given** | λ = **51 µm** at 0.15 W/kg vs a 200–500 µm filament. New gate 5 fails on the missing measurement |
 | 5 | — | Lighting sensitivity sweep, reported not applied | **0 of 27** buildable combinations flip the sign on the EU average; 24 of 27 do on the French grid |
 | 6 | Correlations presented as validated | `VALIDATION_DATASET.md`, empty, wired to `is_calibrated()` | Four modules now print **NOT CALIBRATED** |
@@ -349,9 +349,9 @@ one lumped efficiency, and takes **grid carbon intensity as an input**.
 
 | Grid (gCO₂e/kWh) | Emitted (kg/kg dry) | Fixed | Net | Verdict |
 |---|---|---|---|---|
-| 19.6 — FR generation, RTE 2025 | 2.21 | 1.83 | **+0.38** | net SOURCE (1.21×) |
-| 29.0 — FR life-cycle, RTE 2025 | 3.27 | 1.83 | **+1.44** | net SOURCE (1.79×) |
-| 210 — EU-27, Ember 2025 | 23.70 | 1.83 | **+21.87** | net SOURCE (12.95×) |
+| 19.6 — FR generation, RTE 2025 | 2.21 | 1.8504 | **+0.36** | net SOURCE (1.19×) |
+| 29.0 — FR life-cycle, RTE 2025 | 3.27 | 1.8504 | **+1.42** | net SOURCE (1.77×) |
+| 210 — EU-27, Ember 2025 | 23.70 | 1.8504 | **+21.85** | net SOURCE (12.81×) |
 
 * Specific electricity: **86.8 kWh/kg** for light alone, **112.8 kWh/kg** with
   auxiliaries — within 10% (9.9%) of the **102.71 kWh/kg** published for a

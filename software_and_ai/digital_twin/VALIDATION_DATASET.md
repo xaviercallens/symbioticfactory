@@ -81,7 +81,7 @@ that the integrated loss is large against the balance's drift.
 **Settles:** the carbon utilization efficiency, and with it the site carbon
 balance. The twin assumes CUE = 0.65 from membrane-carbonation measurements
 (0.5–0.8) and predicts **2.85 kg of bottled CO₂ per kg of dry biomass** where
-stoichiometry alone needs 1.83 — a 56 % overhead. Weighing the cylinder is
+stoichiometry alone needs 1.8504 — a 54 % overhead. Weighing the cylinder is
 the direct measurement of that number, and it is the cheapest row in this
 table.
 

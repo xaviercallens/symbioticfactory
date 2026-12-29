@@ -228,7 +228,7 @@ class WATERModule(om.ExplicitComponent):
         # Biomass from a CARBON balance: dry algal biomass is ~50.5% carbon,
         # so 1 kg of fixed CO2 gives 1/(0.505*44.01/12.011) = 0.54 kg of dry
         # biomass. The old line multiplied by 1.8, which is the ratio
-        # inverted (1.83 kg CO2 per kg biomass) and inflated biomass 3.4x.
+        # inverted (1.8504 kg CO2 per kg biomass) and inflated biomass 3.4x.
         dry_biomass = co2_fixed / (0.505 * 44.01 / 12.011)
         outputs['biomass_rate'] = dry_biomass / (1.0 - 0.85)  # wet, 85% water
 
