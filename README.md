@@ -47,7 +47,7 @@ Whether you are building a 50-liter prototype in a garage or designing a $500,00
 ### 🔥 [Module 4: FIRE (HTL & Z-Scheme Fermentation)](./04_FIRE_Biorefinery)
 **Goal:** Direct conversion of wet algal waste into biofuel via Subcritical Hydrothermal Liquefaction (HTL), and conversion of remaining $CO_2$ into Ethanol/Butanol via hybrid photocatalytic fermentation.
 * **Mechanism 1 (HTL):** Bypasses the massive latent heat penalty of drying algae. At $300^\circ\text{C}$ and $10-25 \text{ MPa}$, water acts as an organic solvent, depolymerizing wet biomass directly into a $35-39 \text{ MJ/kg}$ heavy bio-crude.
-* **Mechanism 2 (Z-Scheme Symbiosis):** Unused $CO_2$ enters a glass reactor coated with $Ag/WO_3$, reducing $CO_2$ to Carbon Monoxide (CO). The CO is pumped into an anaerobic bioreactor where extremophiles (*Clostridium autoethanogenum*) metabolize it via the Wood-Ljungdahl pathway into Ethanol/Butanol.
+* **Mechanism 2 (Z-Scheme Symbiosis) — ⚠️ BUILD WITHDRAWN, see [SAFETY.md](./SAFETY.md) §2:** unused $CO_2$ enters a glass reactor coated with $Ag/WO_3$, reducing $CO_2$ to Carbon Monoxide (CO). The CO is pumped into an anaerobic bioreactor where extremophiles (*Clostridium autoethanogenum*) metabolize it via the Wood-Ljungdahl pathway into Ethanol/Butanol. **The home-build assembly protocol for this step is withdrawn and must not be built or operated.** The chemistry is described here because the digital twin still models it; the build is not offered.
 
 ---
 
@@ -188,7 +188,7 @@ At 25 Hz the model gives $41.8 \text{ g/L/day}$, which is 91% of what it gives a
 ## ⚠️ Critical Safety Warnings
 **READ [SAFETY.md](./SAFETY.md) BEFORE ASSEMBLY.**
 * **High Pressure (HTL):** Subcritical water operates at up to $250\text{ bar}$. Use strictly certified stainless steel pressure vessels with mechanical pressure relief valves (PRVs) and burst disks. **Failure to do so will result in a lethal BLEVE explosion.**
-* **Toxic Gas (Fermentation):** The $Ag/WO_3$ reactor generates Carbon Monoxide (CO). Ensure rigorous seals, use a residential CO detector, and operate in a well-ventilated space.
+* **Carbon Monoxide (CO) — BUILD WITHDRAWN:** the $Ag/WO_3$ step reduces $CO_2$ to carbon monoxide, and in this process CO is the **intermediate, not a by-product**. [SAFETY.md](./SAFETY.md) §2 withdraws the home-build assembly protocol: **do not build or operate it.** That section also withdraws this README's own earlier advice to rely on a domestic alarm — a detector is "**necessary and not sufficient** ... the right instrument for a process that might leak; not a control for a process whose purpose is to generate the gas continuously". See [Z_Scheme_Photocatalyst_Synthesis.md](04_FIRE_Biorefinery/wetware_chemistry/Z_Scheme_Photocatalyst_Synthesis.md) §5 for three experiments that keep the idea without making CO.
 
 ---
 

@@ -91,3 +91,4 @@ The open-source blueprints provided are designed for local, decentralized nodes 
 As the system scales, the danger profile shifts from manageable to potentially catastrophic. 
 - **High-Pressure Steam & Water:** Industrial HTL requires ASME-certified pressure vessel geometries and triple-redundant blowdown SIL (Safety Integrity Level) systems.
 - **Toxic Gases:** Industrial generation of Carbon Monoxide for fermentation requires factory-wide atmospheric monitoring, explosive-limit ventilation (ATEX standards), and positive-pressure SCBA gear for operators.
+> ⚠️ **The home build of this CO step is withdrawn.** See [SAFETY.md](./SAFETY.md) §2: *"Do not build or operate it."* The chemistry is described here for the record and for the digital twin; the build is not offered.
